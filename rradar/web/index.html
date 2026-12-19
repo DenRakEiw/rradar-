@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="de">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>rradar — Multi-Strategy CRV & Support/Resistance Radar</title>
+  <title>rradar — Potential Buy-Zone, CRV & Multi-Strategy Radar</title>
   <link rel="stylesheet" href="/static/styles.css" />
   <script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
 </head>
@@ -12,18 +12,16 @@
     <div class="brand">
       <div class="logo-dot"></div>
       <span class="brand-name">rradar</span>
-      <span class="brand-tag" data-i18n="subtitle">Multi-Strategy CRV & S/R Radar</span>
+      <span class="brand-tag" data-i18n="subtitle">Buy-Zone, CRV & S/R Radar</span>
     </div>
 
     <div class="topbar-controls">
-      <!-- STRATEGY HORIZON SELECTOR -->
       <div class="strategy-group" id="strategyGroup">
         <button class="strat-btn active" data-strat="swing" data-i18n="stratSwing">Swing (Short)</button>
         <button class="strat-btn" data-strat="position" data-i18n="stratPosition">Position (Medium)</button>
         <button class="strat-btn" data-strat="longterm" data-i18n="stratLongterm">Investor (Long-Term)</button>
       </div>
 
-      <!-- TIMEFRAME SELECTOR -->
       <div class="timeframe-group" id="timeframeGroup">
         <button class="tf-btn" data-tf="1w">1W</button>
         <button class="tf-btn active" data-tf="1d">1D</button>
@@ -34,17 +32,17 @@
       <div class="status-pills" id="statusPills"></div>
 
       <div class="lang-switch" id="langSwitch" title="Switch UI Language / Sprache wechseln">
-        <button class="lang-btn active" data-lang="en">EN</button>
-        <button class="lang-btn" data-lang="de">DE</button>
+        <button class="lang-btn" data-lang="en">EN</button>
+        <button class="lang-btn active" data-lang="de">DE</button>
       </div>
     </div>
   </header>
 
   <main class="workspace">
-    <!-- LEFT PANEL: WATCHLIST SCANNER -->
+    <!-- LEFT PANEL: WATCHLIST BUY-ZONE SCANNER -->
     <aside class="panel panel-left">
       <div class="panel-header">
-        <h2 data-i18n="watchlistRadar">Watchlist Radar</h2>
+        <h2 data-i18n="watchlistRadar">Buy-Zone Radar</h2>
         <button id="btnRescan" class="btn btn-sm btn-primary" data-i18n="scanNow">Scan</button>
       </div>
 
@@ -59,7 +57,7 @@
       </div>
 
       <div id="scanList" class="scan-list">
-        <div class="empty-state" data-i18n="loadingScan">Scanning watchlist...</div>
+        <div class="empty-state" data-i18n="loadingScan">Scanning buy zones...</div>
       </div>
     </aside>
 
@@ -91,17 +89,55 @@
 
       <div id="tvChart" class="tv-chart"></div>
 
-      <!-- BOTTOM ANALYSIS, S/R MATRIX & BACKTEST TABS -->
+      <!-- BOTTOM TABS -->
       <div class="bottom-drawer">
         <div class="tab-bar">
-          <button class="tab-btn active" data-tab="tabSRMatrix" data-i18n="tabSRMatrix">Strong Support & Resistance Matrix</button>
-          <button class="tab-btn" data-tab="tabGuardrails" data-i18n="tabRiskAi">Setup Rationale, Guardrails & AI Co-Pilot</button>
+          <button class="tab-btn active" data-tab="tabGuardrails" data-i18n="tabRiskAi">AI Buy-Zone Check (OpenRouter) & Guardrails</button>
+          <button class="tab-btn" data-tab="tabSRMatrix" data-i18n="tabSRMatrix">Strong Support & Resistance Matrix</button>
           <button class="tab-btn" data-tab="tabBacktest" data-i18n="tabBacktest">Walk-Forward Backtest</button>
           <button class="tab-btn" data-tab="tabNews" data-i18n="tabNews">News & Catalysts</button>
         </div>
 
-        <!-- TAB 1: INSTITUTIONAL SUPPORT & RESISTANCE MATRIX -->
-        <div id="tabSRMatrix" class="tab-pane active">
+        <!-- TAB 1: OPENROUTER AI BUY-ZONE ANALYST & GUARDRAILS -->
+        <div id="tabGuardrails" class="tab-pane active">
+          <div class="two-col">
+            <div class="ai-box">
+              <div class="ai-box-header">
+                <h3 class="subhead" data-i18n="aiCopilotTitle">AI Buy-Zone Analyst (OpenRouter)</h3>
+                <div class="ai-btn-group">
+                  <button id="btnRefreshModels" class="btn btn-xs btn-ghost" title="Load live models from OpenRouter">↻ Models</button>
+                  <button id="btnRunAi" class="btn btn-sm btn-accent" data-i18n="runAiBtn">Analyze Buy Zones</button>
+                </div>
+              </div>
+
+              <div class="or-config-grid">
+                <div>
+                  <label class="field-label" data-i18n="lblOrModel">Model (Gemini / Anthropic / OpenAI)</label>
+                  <select id="orModelSelect" class="input"></select>
+                </div>
+                <div>
+                  <label class="field-label" id="lblOrKey" data-i18n="lblOrKey">OpenRouter API Key (Browser-Only)</label>
+                  <input id="orKeyInput" type="password" class="input" placeholder="sk-or-v1-... (optional if set in .env)" autocomplete="off" />
+                </div>
+              </div>
+
+              <div id="aiOutput" class="ai-output">
+                <p class="muted" data-i18n="aiPlaceholder">Select a model (or leave empty for built-in Quant Rule Engine) and click "Analyze Buy Zones".</p>
+              </div>
+            </div>
+
+            <div>
+              <h3 class="subhead" data-i18n="setupReasonsTitle">Buy-Zone & Setup Rationale</h3>
+              <ul id="reasonsList" class="reason-list"></ul>
+
+              <h3 class="subhead mt-12" data-i18n="guardrailsTitle">Execution & Event Guardrails</h3>
+              <div id="guardrailsList" class="guardrails-list"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 2: INSTITUTIONAL SUPPORT & RESISTANCE MATRIX -->
+        <div id="tabSRMatrix" class="tab-pane">
           <div class="sr-matrix-grid">
             <div>
               <h3 class="subhead text-success" data-i18n="srSupportsTitle">Key Support Zones (Demand)</h3>
@@ -110,29 +146,6 @@
             <div>
               <h3 class="subhead text-danger" data-i18n="srResistancesTitle">Key Resistance Zones (Supply)</h3>
               <div id="resistancesMatrix" class="sr-zone-list"></div>
-            </div>
-          </div>
-        </div>
-
-        <!-- TAB 2: RATIONALE, GUARDRAILS & AI -->
-        <div id="tabGuardrails" class="tab-pane">
-          <div class="two-col">
-            <div>
-              <h3 class="subhead" data-i18n="setupReasonsTitle">Quantitative Setup Rationale</h3>
-              <ul id="reasonsList" class="reason-list"></ul>
-
-              <h3 class="subhead mt-12" data-i18n="guardrailsTitle">Execution & Event Guardrails</h3>
-              <div id="guardrailsList" class="guardrails-list"></div>
-            </div>
-
-            <div class="ai-box">
-              <div class="ai-box-header">
-                <h3 class="subhead" data-i18n="aiCopilotTitle">AI Risk & Catalyst Co-Pilot</h3>
-                <button id="btnRunAi" class="btn btn-sm btn-accent" data-i18n="runAiBtn">Run AI Check</button>
-              </div>
-              <div id="aiOutput" class="ai-output">
-                <p class="muted" data-i18n="aiPlaceholder">Click "Run AI Check" to evaluate technical asymmetry against earnings proximity & recent headlines.</p>
-              </div>
             </div>
           </div>
         </div>
@@ -178,18 +191,24 @@
       </div>
     </section>
 
-    <!-- RIGHT PANEL: CRV & POSITION SIZE CALCULATOR -->
+    <!-- RIGHT PANEL: POTENTIAL BUY ZONES & CRV SIZER -->
     <aside class="panel panel-right">
       <div class="panel-header">
-        <h2 data-i18n="ticketTitle">CRV & Position Sizer</h2>
+        <h2 data-i18n="ticketTitle">Potential Buy Zones & CRV</h2>
         <span id="scoreBadge" class="score-badge">--/100</span>
       </div>
 
-      <div id="setupBanner" class="setup-banner">---</div>
+      <!-- INTERACTIVE BUY ZONE CARDS -->
+      <div class="buyzones-section">
+        <div class="subhead-row">
+          <span class="subhead" style="margin:0" data-i18n="clickZoneHint">Select Potential Buy Zone:</span>
+        </div>
+        <div id="buyZonesContainer" class="buyzones-list"></div>
+      </div>
 
       <div class="rr-hero">
         <div class="rr-block">
-          <span class="rr-label" data-i18n="rrRatioLabel">CRV / R:R Ratio</span>
+          <span class="rr-label" data-i18n="rrRatioLabel">Zone CRV / R:R</span>
           <span id="valRR" class="rr-value">--</span>
         </div>
         <div class="rr-block">
@@ -208,19 +227,15 @@
           <strong id="valTarget1">--</strong>
         </div>
         <div class="level-row level-entry">
-          <span data-i18n="lblEntry">Entry (Tranche 1)</span>
+          <span data-i18n="lblEntry">Zone Limit Entry</span>
           <strong id="valEntry">--</strong>
         </div>
-        <div class="level-row level-tranche2 hidden" id="rowTranche2">
-          <span data-i18n="lblTranche2">Tranche 2 Add-Zone</span>
-          <strong id="valTranche2">--</strong>
-        </div>
-        <div class="level-row level-watch" id="rowWatch">
-          <span data-i18n="lblWatch">2.5R Pullback Limit</span>
-          <strong id="valWatch">--</strong>
+        <div class="level-row level-watch">
+          <span data-i18n="lblZoneRange">Buy Zone Band</span>
+          <strong id="valZoneBand">--</strong>
         </div>
         <div class="level-row level-stop">
-          <span data-i18n="lblStop">Invalidation / Stop</span>
+          <span data-i18n="lblStop">Zone Stop-Loss</span>
           <strong id="valStop">--</strong>
         </div>
       </div>
@@ -268,13 +283,13 @@
 
       <div id="alpacaBox" class="alpaca-box hidden">
         <button id="btnAlpacaOrder" class="btn btn-accent btn-block" data-i18n="btnPaperOrder">
-          Send Bracket Order to Alpaca Paper
+          Send Zone Bracket Order to Alpaca Paper
         </button>
         <div id="alpacaMsg" class="small-msg"></div>
       </div>
 
       <p class="disclaimer" data-i18n="disclaimer">
-        Quantitative research tool — not financial advice. Always verify spreads & earnings dates.
+        Open-source quantitative research tool — not financial advice. Always verify spreads & earnings dates.
       </p>
     </aside>
   </main>

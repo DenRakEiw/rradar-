@@ -4,6 +4,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 StrategyMode = Literal["swing", "position", "longterm"]
+BuyZoneStatus = Literal["IN_ZONE", "APPROACHING", "LIMIT_WAIT"]
 
 
 class BilingualText(BaseModel):
@@ -30,7 +31,7 @@ class PriceZone(BaseModel):
     zone_low: float
     zone_high: float
     touches: int = 1
-    strength: int = 1  # backward-compatible alias for touches
+    strength: int = 1
     strength_score: int = Field(default=50, ge=0, le=100)
     tier: Literal["FORTRESS", "STRONG", "MODERATE"] = "MODERATE"
     distance_pct: float = 0.0
@@ -41,6 +42,32 @@ class PriceZone(BaseModel):
     kind: Literal["support", "resistance"]
 
 
+class BuyZone(BaseModel):
+    zone_id: str  # e.g. "ZONE_1", "ZONE_2", "MARKET"
+    rank: int
+    label: BilingualText
+    status: BuyZoneStatus
+    zone_low: float
+    zone_high: float
+    entry_price: float
+    distance_pct: float
+    stop_loss: float
+    target_1: float
+    target_2: float
+    rr_ratio: float
+    rr_target_1: float
+    breakeven_winrate_pct: float
+    quality_score: int = Field(ge=0, le=100)
+    support_tier: Literal["FORTRESS", "STRONG", "MODERATE", "DYNAMIC_EMA"] = "STRONG"
+    shares: int = 0
+    position_value: float = 0.0
+    position_pct: float = 0.0
+    risk_amount: float = 0.0
+    reward_amount: float = 0.0
+    confluence_tags: list[BilingualText] = Field(default_factory=list)
+    rationale: BilingualText
+
+
 SetupKind = Literal[
     "TREND_PULLBACK",
     "SUPPORT_REVERSAL",
@@ -48,6 +75,7 @@ SetupKind = Literal[
     "DEEP_VALUE_DIP",
     "STAGE2_BASE_BREAKOUT",
     "ACCUMULATION_ZONE",
+    "BUY_ZONE_WATCH",
     "WAIT_NO_EDGE",
 ]
 
@@ -111,6 +139,7 @@ class TickerAnalysis(BaseModel):
     ema200: float | None = None
     trend_regime: Literal["BULLISH", "NEUTRAL", "BEARISH"]
     ticket: TradeTicket
+    buy_zones: list[BuyZone] = Field(default_factory=list)
     supports: list[PriceZone] = Field(default_factory=list)
     resistances: list[PriceZone] = Field(default_factory=list)
     guardrails: list[GuardrailItem] = Field(default_factory=list)
@@ -139,6 +168,13 @@ class ScanRow(BaseModel):
     target_2: float
     rr_ratio: float
     optimal_pullback_entry: float
+    best_zone_low: float | None = None
+    best_zone_high: float | None = None
+    best_zone_entry: float | None = None
+    best_zone_rr: float | None = None
+    best_zone_distance_pct: float | None = None
+    best_zone_status: BuyZoneStatus | None = None
+    best_zone_score: int | None = None
     nearest_support: float | None = None
     nearest_support_score: int | None = None
     nearest_resistance: float | None = None
@@ -188,8 +224,10 @@ class BacktestResult(BaseModel):
 
 class AICheckResult(BaseModel):
     provider: str
-    verdict: Literal["GO", "CAUTION", "AVOID"]
+    verdict: Literal["GO", "LIMIT_ORDER", "CAUTION", "AVOID"]
+    recommended_zone: str = "ZONE_1"
     headline: BilingualText
+    zone_evaluation: BilingualText | None = None
     bull_points: list[BilingualText] = Field(default_factory=list)
     risk_points: list[BilingualText] = Field(default_factory=list)
 

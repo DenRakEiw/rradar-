@@ -1,46 +1,48 @@
-/* rradar v0.2 Frontend — Multi-Strategy Selector + Institutional S/R Strength Matrix + EN/DE Switcher */
+/* rradar v0.3 Frontend — Potential Buy Zones + OpenRouter Multi-Model Selector + EN/DE Switcher */
 
 const I18N = {
   en: {
-    subtitle: "Multi-Strategy CRV & S/R Radar",
+    subtitle: "Buy-Zone, CRV & S/R Radar",
     stratSwing: "Swing (Short)",
     stratPosition: "Position (Medium)",
     stratLongterm: "Investor (Long-Term)",
-    watchlistRadar: "Watchlist Radar",
+    watchlistRadar: "Buy-Zone Radar",
     scanNow: "Scan",
     presetLabel: "Preset Universe",
     customTickersLabel: "Tickers (e.g. NVDA, SYM, 9880.HK, HOT.DE)",
-    loadingScan: "Scanning watchlist...",
+    loadingScan: "Scanning potential buy zones...",
     srZones: "Strong S/R Lines",
+    tabRiskAi: "AI Buy-Zone Check (OpenRouter) & Guardrails",
     tabSRMatrix: "Strong Support & Resistance Matrix",
-    tabRiskAi: "Setup Rationale, Guardrails & AI Co-Pilot",
     tabBacktest: "Walk-Forward Backtest",
     tabNews: "News & Catalysts",
+    lblOrModel: "Model (Gemini / Anthropic / OpenAI)",
+    lblOrKey: "OpenRouter API Key (Browser-Only)",
+    lblOrKeyEnv: "OpenRouter API Key (.env active ✓)",
     srSupportsTitle: "Key Support Zones (Institutional Demand)",
     srResistancesTitle: "Key Resistance Zones (Overhead Supply)",
     noSupports: "Price at multi-year lows — no historical support below.",
-    noResistances: "Blue-sky breakout (All-Time / 52W High) — no overhead resistance.",
+    noResistances: "Blue-sky breakout (52W/All-Time High) — no overhead resistance.",
     zoneBand: "Zone",
-    strengthLbl: "Strength",
-    setupReasonsTitle: "Quantitative Setup Rationale",
+    setupReasonsTitle: "Buy-Zone & Setup Rationale",
     guardrailsTitle: "Execution & Event Guardrails",
-    aiCopilotTitle: "AI Risk & Catalyst Co-Pilot",
-    runAiBtn: "Run AI Check",
-    aiPlaceholder: "Click \"Run AI Check\" to evaluate technical asymmetry against earnings proximity & recent headlines.",
+    aiCopilotTitle: "AI Buy-Zone Analyst (OpenRouter)",
+    runAiBtn: "Analyze Buy Zones",
+    aiPlaceholder: "Paste an OpenRouter key (or use Zero-Key Rule Mode), choose Gemini / Claude / GPT, and click \"Analyze Buy Zones\".",
     btHorizon: "Horizon:",
     runBacktestBtn: "Run Strategy Backtest",
     thEntry: "Entry",
     thExit: "Exit",
     thResult: "Result",
-    ticketTitle: "CRV & Position Sizer",
-    rrRatioLabel: "CRV / R:R Ratio",
+    ticketTitle: "Potential Buy Zones & CRV",
+    clickZoneHint: "Select Potential Buy Zone (updates Chart & CRV):",
+    rrRatioLabel: "Zone CRV / R:R",
     winrateNeeded: "Breakeven Win-Rate",
     lblTarget2: "Target 2 (Main)",
     lblTarget1: "Target 1 (Partial)",
-    lblEntry: "Entry (Tranche 1)",
-    lblTranche2: "Tranche 2 Add-Zone",
-    lblWatch: "2.5R Pullback Limit",
-    lblStop: "Invalidation / Stop",
+    lblEntry: "Zone Limit Entry",
+    lblZoneRange: "Buy Zone Band",
+    lblStop: "Zone Stop-Loss",
     riskParamsTitle: "Local Risk Parameters (Browser Only)",
     lblAccount: "Account Size",
     lblRiskPct: "Max Risk / Trade (%)",
@@ -50,13 +52,12 @@ const I18N = {
     lblCapital: "Position Value",
     lblMaxLoss: "Max Loss at Stop",
     lblTargetGain: "Reward at Target 2",
-    btnPaperOrder: "Send Bracket Order to Alpaca Paper",
+    btnPaperOrder: "Send Zone Bracket Order to Alpaca Paper",
     disclaimer: "Open-source quantitative research tool — not financial advice. Always verify spreads & earnings dates.",
     lineTarget2: "TARGET 2",
     lineTarget1: "TARGET 1",
-    lineEntry: "ENTRY",
-    lineTranche2: "TRANCHE 2 DIP",
-    lineWatch: "2.5R LIMIT WATCH",
+    lineZoneEntry: "BUY ZONE ENTRY",
+    lineZoneLow: "BUY ZONE LOW",
     lineStop: "STOP-LOSS",
     btTrades: "Trades",
     btWinRate: "Win Rate",
@@ -65,51 +66,57 @@ const I18N = {
     btBH: "Buy & Hold",
     btDD: "Max DD",
     noNews: "No recent headlines found for this symbol.",
-    bullPoints: "Tailwinds & Edge",
+    bullPoints: "Buy-Zone Strengths",
     riskPoints: "Key Risks & Guardrails",
     supShort: "Sup",
     resShort: "Res",
+    inZoneBadge: "LIVE IN ZONE",
+    nearZoneBadge: "NEAR ZONE",
+    limitZoneBadge: "LIMIT ZONE",
+    marketCurrentLbl: "Current Market Price (Chase Check)",
   },
   de: {
-    subtitle: "Multi-Strategie CRV & S/R-Radar",
+    subtitle: "Kaufzonen-, CRV- & S/R-Radar",
     stratSwing: "Swing (Kurzfristig)",
     stratPosition: "Position (Mittelfristig)",
     stratLongterm: "Investor (Langfristig)",
-    watchlistRadar: "Watchlist-Radar",
+    watchlistRadar: "Kaufzonen-Radar",
     scanNow: "Scannen",
     presetLabel: "Preset-Auswahl",
     customTickersLabel: "Ticker (z. B. NVDA, SYM, 9880.HK, HOT.DE)",
-    loadingScan: "Scanne Watchlist...",
+    loadingScan: "Scanne potentielle Kaufzonen...",
     srZones: "Starke S/R-Linien",
+    tabRiskAi: "AI-Kaufzonen-Check (OpenRouter) & Guardrails",
     tabSRMatrix: "Starke Unterstützungen & Widerstände",
-    tabRiskAi: "Setup-Logik, Risiko-Guardrails & AI-Co-Pilot",
     tabBacktest: "Walk-Forward-Backtest",
     tabNews: "News & Katalysatoren",
+    lblOrModel: "Modell-Auswahl (Gemini / Anthropic / OpenAI)",
+    lblOrKey: "OpenRouter API-Key (nur lokal im Browser)",
+    lblOrKeyEnv: "OpenRouter API-Key (.env aktiv ✓)",
     srSupportsTitle: "Starke Unterstützungen (Kaufzonen)",
     srResistancesTitle: "Starke Widerstände (Verkaufszonen)",
     noSupports: "Mehrjahrestief — keine historische Unterstützung darunter.",
     noResistances: "Freier Ausbruch (52W-/Allzeithoch) — kein Widerstand darüber.",
     zoneBand: "Zone",
-    strengthLbl: "Stärke",
-    setupReasonsTitle: "Quantitative Setup-Begründung",
+    setupReasonsTitle: "Kaufzonen- & Setup-Begründung",
     guardrailsTitle: "Ausführungs- & Event-Guardrails",
-    aiCopilotTitle: "AI Risiko- & Katalysator-Check",
-    runAiBtn: "AI-Check starten",
-    aiPlaceholder: "Klicke auf \"AI-Check starten\", um CRV-Setup, Quartalszahlen-Abstand & aktuelle News gemeinsam zu prüfen.",
+    aiCopilotTitle: "AI-Kaufzonen-Analyst (OpenRouter)",
+    runAiBtn: "Kaufzonen prüfen",
+    aiPlaceholder: "OpenRouter-Key eintragen (oder Zero-Key-Regelmodus nutzen), Gemini / Claude / GPT wählen und auf \"Kaufzonen prüfen\" klicken.",
     btHorizon: "Zeitraum:",
     runBacktestBtn: "Strategie-Backtest starten",
     thEntry: "Einstieg",
     thExit: "Ausstieg",
     thResult: "Ergebnis",
-    ticketTitle: "CRV & Positionsgröße",
-    rrRatioLabel: "CRV (Chance / Risiko)",
+    ticketTitle: "Potentielle Kaufzonen & CRV",
+    clickZoneHint: "Kaufzone auswählen (aktualisiert Chart & CRV):",
+    rrRatioLabel: "Zonen-CRV (R:R)",
     winrateNeeded: "Nötige Trefferquote",
     lblTarget2: "Kursziel 2 (Hauptziel)",
     lblTarget1: "Kursziel 1 (Teilgewinn)",
-    lblEntry: "Einstieg (Tranche 1)",
-    lblTranche2: "Tranche 2 Nachkauf-Zone",
-    lblWatch: "2,5R Pullback-Limit",
-    lblStop: "Invalidierung / Stop",
+    lblEntry: "Limit-Einstieg in Zone",
+    lblZoneRange: "Kaufzonen-Spanne",
+    lblStop: "Zonen-Stop-Loss",
     riskParamsTitle: "Lokale Risiko-Parameter (nur im Browser)",
     lblAccount: "Kontogröße",
     lblRiskPct: "Max. Risiko / Trade (%)",
@@ -119,13 +126,12 @@ const I18N = {
     lblCapital: "Positionswert",
     lblMaxLoss: "Max. Verlust am Stop",
     lblTargetGain: "Gewinn bei Ziel 2",
-    btnPaperOrder: "Bracket-Order an Alpaca Paper senden",
+    btnPaperOrder: "Zonen-Bracket-Order an Alpaca Paper senden",
     disclaimer: "Open-Source-Analysewerkzeug — keine Anlageberatung. Spreads, Handelszeiten & Quartalszahlen stets prüfen.",
     lineTarget2: "ZIEL 2",
     lineTarget1: "ZIEL 1",
-    lineEntry: "EINSTIEG",
-    lineTranche2: "TRANCHE 2 NACHKAUF",
-    lineWatch: "2,5R LIMIT-ZONE",
+    lineZoneEntry: "KAUFZONE LIMIT",
+    lineZoneLow: "KAUFZONE UNTEN",
     lineStop: "STOP-LOSS",
     btTrades: "Trades",
     btWinRate: "Trefferquote",
@@ -134,10 +140,14 @@ const I18N = {
     btBH: "Buy & Hold",
     btDD: "Max. Drawdown",
     noNews: "Keine aktuellen Schlagzeilen für dieses Symbol gefunden.",
-    bullPoints: "Rückenwind & Setup-Vorteil",
+    bullPoints: "Stärken der Kaufzone",
     riskPoints: "Risiken & Guardrails",
     supShort: "Unt.",
     resShort: "Wid.",
+    inZoneBadge: "JETZT IN ZONE",
+    nearZoneBadge: "FAST ERREICHT",
+    limitZoneBadge: "LIMIT-ZONE",
+    marketCurrentLbl: "Aktueller Marktpreis (Sofortkauf-Check)",
   },
 };
 
@@ -146,7 +156,12 @@ const state = {
   strategy: localStorage.getItem("rradar_strategy") || "swing",
   timeframe: localStorage.getItem("rradar_tf") || "1d",
   presets: {},
+  orModels: [],
+  orEnvEnabled: false,
+  orKey: localStorage.getItem("rradar_or_key") || "",
+  orModel: localStorage.getItem("rradar_or_model") || "google/gemini-3.1-pro-preview",
   selectedSymbol: null,
+  selectedZoneId: "ZONE_1",
   scanRows: [],
   activeAnalysis: null,
   activeAiResult: null,
@@ -187,9 +202,76 @@ function fmtPrice(v, cur = "") {
 
 function tierLabel(tier) {
   if (state.lang === "de") {
-    return { FORTRESS: "FESTUNG", STRONG: "STARK", MODERATE: "MODERAT" }[tier] || tier;
+    return {
+      FORTRESS: "FESTUNG",
+      STRONG: "STARK",
+      MODERATE: "MODERAT",
+      DYNAMIC_EMA: "EMA-TREND",
+    }[tier] || tier;
   }
   return tier;
+}
+
+function statusBadgeText(status, distPct) {
+  const d = distPct !== null && distPct !== undefined ? ` (${distPct >= 0 ? "+" : ""}${distPct.toFixed(1)}%)` : "";
+  if (status === "IN_ZONE") return t("inZoneBadge");
+  if (status === "APPROACHING") return `${t("nearZoneBadge")}${d}`;
+  return `${t("limitZoneBadge")}${d}`;
+}
+
+function getSelectedZonePlan(analysis) {
+  if (!analysis) return null;
+  if (analysis.buy_zones && analysis.buy_zones.length) {
+    const found = analysis.buy_zones.find((z) => z.zone_id === state.selectedZoneId);
+    if (found) return found;
+    return analysis.buy_zones[0];
+  }
+  // Fallback to ticket if no zones exist
+  const tk = analysis.ticket;
+  return {
+    zone_id: "TICKET",
+    zone_low: tk.entry,
+    zone_high: tk.entry,
+    entry_price: tk.entry,
+    stop_loss: tk.stop_loss,
+    target_1: tk.target_1,
+    target_2: tk.target_2,
+    rr_ratio: tk.rr_ratio,
+    breakeven_winrate_pct: tk.breakeven_winrate_pct,
+    quality_score: tk.score,
+  };
+}
+
+function populateModelDropdown(models) {
+  state.orModels = models;
+  const sel = document.getElementById("orModelSelect");
+  sel.innerHTML = "";
+
+  const groups = { Google: [], Anthropic: [], OpenAI: [], Other: [] };
+  models.forEach((m) => {
+    const g = groups[m.provider] || groups.Other;
+    g.push(m);
+  });
+
+  Object.entries(groups).forEach(([prov, list]) => {
+    if (!list.length) return;
+    const og = document.createElement("optgroup");
+    og.label = prov === "Google" ? "Google Gemini" : (prov === "Anthropic" ? "Anthropic Claude" : prov);
+    list.forEach((m) => {
+      const opt = document.createElement("option");
+      opt.value = m.id;
+      opt.textContent = `${m.label} (${m.id})`;
+      og.appendChild(opt);
+    });
+    sel.appendChild(og);
+  });
+
+  if (models.some((m) => m.id === state.orModel)) {
+    sel.value = state.orModel;
+  } else if (models.length) {
+    state.orModel = models[0].id;
+    sel.value = state.orModel;
+  }
 }
 
 function applyTranslations() {
@@ -198,6 +280,10 @@ function applyTranslations() {
     const key = el.getAttribute("data-i18n");
     if (key) el.textContent = t(key);
   });
+  if (state.orEnvEnabled) {
+    document.getElementById("lblOrKey").textContent = t("lblOrKeyEnv");
+  }
+
   document.querySelectorAll(".lang-btn").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.lang === state.lang);
   });
@@ -229,14 +315,8 @@ function applyTranslations() {
 function initCharts() {
   const container = document.getElementById("tvChart");
   mainChart = LightweightCharts.createChart(container, {
-    layout: {
-      background: { type: "solid", color: "#0b0f17" },
-      textColor: "#94a3b8",
-    },
-    grid: {
-      vertLines: { color: "#172033" },
-      horzLines: { color: "#172033" },
-    },
+    layout: { background: { type: "solid", color: "#0b0f17" }, textColor: "#94a3b8" },
+    grid: { vertLines: { color: "#172033" }, horzLines: { color: "#172033" } },
     crosshair: { mode: LightweightCharts.CrosshairMode.Normal },
     rightPriceScale: { borderColor: "#243147" },
     timeScale: { borderColor: "#243147", timeVisible: true },
@@ -254,19 +334,14 @@ function initCharts() {
     priceFormat: { type: "volume" },
     priceScaleId: "",
   });
-  volumeSeries.priceScale().applyOptions({
-    scaleMargins: { top: 0.82, bottom: 0 },
-  });
+  volumeSeries.priceScale().applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } });
 
   ema20Series = mainChart.addLineSeries({ color: "#38bdf8", lineWidth: 1, priceLineVisible: false });
   ema50Series = mainChart.addLineSeries({ color: "#f59e0b", lineWidth: 1, priceLineVisible: false });
   ema200Series = mainChart.addLineSeries({ color: "#a855f7", lineWidth: 2, priceLineVisible: false });
 
   new ResizeObserver(() => {
-    mainChart.applyOptions({
-      width: container.clientWidth,
-      height: container.clientHeight,
-    });
+    mainChart.applyOptions({ width: container.clientWidth, height: container.clientHeight });
   }).observe(container);
 }
 
@@ -277,25 +352,26 @@ function clearPriceLines() {
 
 function drawChartOverlays(analysis) {
   clearPriceLines();
-  const tk = analysis.ticket;
+  const plan = getSelectedZonePlan(analysis);
+  if (!plan) return;
   const showZones = document.getElementById("chkZones").checked;
 
   // Target 2
   priceLines.push(
     candleSeries.createPriceLine({
-      price: tk.target_2,
+      price: plan.target_2,
       color: "#10b981",
       lineWidth: 2,
       lineStyle: LightweightCharts.LineStyle.Dashed,
       axisLabelVisible: true,
-      title: `${t("lineTarget2")} (${tk.rr_ratio}R)`,
+      title: `${t("lineTarget2")} (${plan.rr_ratio}R)`,
     })
   );
 
   // Target 1
   priceLines.push(
     candleSeries.createPriceLine({
-      price: tk.target_1,
+      price: plan.target_1,
       color: "#14b8a6",
       lineWidth: 1,
       lineStyle: LightweightCharts.LineStyle.Dotted,
@@ -304,39 +380,26 @@ function drawChartOverlays(analysis) {
     })
   );
 
-  // Entry or Pullback Watch
-  if (tk.actionable) {
+  // Active Selected Buy Zone Band (Entry + Lower Edge)
+  priceLines.push(
+    candleSeries.createPriceLine({
+      price: plan.entry_price,
+      color: "#3b82f6",
+      lineWidth: 2,
+      lineStyle: LightweightCharts.LineStyle.Solid,
+      axisLabelVisible: true,
+      title: `${t("lineZoneEntry")} (${plan.zone_id})`,
+    })
+  );
+  if (plan.zone_low && Math.abs(plan.entry_price - plan.zone_low) > 0.001) {
     priceLines.push(
       candleSeries.createPriceLine({
-        price: tk.entry,
-        color: "#3b82f6",
-        lineWidth: 2,
-        lineStyle: LightweightCharts.LineStyle.Solid,
-        axisLabelVisible: true,
-        title: t("lineEntry"),
-      })
-    );
-    if (tk.tranche_2_entry && state.strategy !== "swing") {
-      priceLines.push(
-        candleSeries.createPriceLine({
-          price: tk.tranche_2_entry,
-          color: "#38bdf8",
-          lineWidth: 1,
-          lineStyle: LightweightCharts.LineStyle.Dashed,
-          axisLabelVisible: true,
-          title: t("lineTranche2"),
-        })
-      );
-    }
-  } else {
-    priceLines.push(
-      candleSeries.createPriceLine({
-        price: tk.optimal_pullback_entry,
-        color: "#f59e0b",
-        lineWidth: 2,
+        price: plan.zone_low,
+        color: "#38bdf8",
+        lineWidth: 1,
         lineStyle: LightweightCharts.LineStyle.Dashed,
-        axisLabelVisible: true,
-        title: t("lineWatch"),
+        axisLabelVisible: false,
+        title: t("lineZoneLow"),
       })
     );
   }
@@ -344,7 +407,7 @@ function drawChartOverlays(analysis) {
   // Stop-Loss
   priceLines.push(
     candleSeries.createPriceLine({
-      price: tk.stop_loss,
+      price: plan.stop_loss,
       color: "#ef4444",
       lineWidth: 2,
       lineStyle: LightweightCharts.LineStyle.Solid,
@@ -353,7 +416,7 @@ function drawChartOverlays(analysis) {
     })
   );
 
-  // Institutional S/R Zones on Chart (FORTRESS & STRONG highlighted clearly)
+  // Institutional S/R Zones
   if (showZones) {
     analysis.supports.slice(0, 3).forEach((s) => {
       const isFortress = s.tier === "FORTRESS";
@@ -361,7 +424,7 @@ function drawChartOverlays(analysis) {
       priceLines.push(
         candleSeries.createPriceLine({
           price: s.price,
-          color: isFortress ? "rgba(16, 185, 129, 0.85)" : (isStrong ? "rgba(20, 184, 166, 0.55)" : "rgba(148, 163, 184, 0.3)"),
+          color: isFortress ? "rgba(16, 185, 129, 0.8)" : (isStrong ? "rgba(20, 184, 166, 0.5)" : "rgba(148, 163, 184, 0.25)"),
           lineWidth: isFortress ? 2 : 1,
           lineStyle: isFortress ? LightweightCharts.LineStyle.Solid : LightweightCharts.LineStyle.Dotted,
           axisLabelVisible: isStrong,
@@ -375,7 +438,7 @@ function drawChartOverlays(analysis) {
       priceLines.push(
         candleSeries.createPriceLine({
           price: r.price,
-          color: isFortress ? "rgba(239, 68, 68, 0.85)" : (isStrong ? "rgba(248, 113, 113, 0.55)" : "rgba(148, 163, 184, 0.3)"),
+          color: isFortress ? "rgba(239, 68, 68, 0.8)" : (isStrong ? "rgba(248, 113, 113, 0.5)" : "rgba(148, 163, 184, 0.25)"),
           lineWidth: isFortress ? 2 : 1,
           lineStyle: isFortress ? LightweightCharts.LineStyle.Solid : LightweightCharts.LineStyle.Dotted,
           axisLabelVisible: isStrong,
@@ -384,6 +447,100 @@ function drawChartOverlays(analysis) {
       );
     });
   }
+}
+
+function renderBuyZoneCards(analysis) {
+  const wrap = document.getElementById("buyZonesContainer");
+  wrap.innerHTML = "";
+
+  if (!analysis.buy_zones || !analysis.buy_zones.length) {
+    wrap.innerHTML = `<div class="muted">No distinct support buy zones below current price.</div>`;
+    return;
+  }
+
+  // Ensure selectedZoneId exists
+  if (!analysis.buy_zones.some((z) => z.zone_id === state.selectedZoneId)) {
+    state.selectedZoneId = analysis.buy_zones[0].zone_id;
+  }
+
+  analysis.buy_zones.forEach((z) => {
+    const isSel = z.zone_id === state.selectedZoneId;
+    const isAiRec = state.activeAiResult && state.activeAiResult.recommended_zone === z.zone_id;
+    const card = document.createElement("div");
+    card.className = `bz-card ${isSel ? "selected" : ""} ${isAiRec ? "ai-recommended" : ""}`;
+    const tagsHtml = (z.confluence_tags || [])
+      .slice(0, 3)
+      .map((tg) => `<span class="sr-tag">${bi(tg)}</span>`)
+      .join("");
+
+    card.innerHTML = `
+      <div class="bz-top">
+        <span class="bz-title">${bi(z.label)}</span>
+        <span class="bz-status status-${z.status}">${statusBadgeText(z.status, z.distance_pct)}</span>
+      </div>
+      <div class="bz-mid">
+        <span><strong>${fmtPrice(z.zone_low)} – ${fmtPrice(z.zone_high, analysis.currency)}</strong></span>
+        <strong class="text-success">CRV ${z.rr_ratio.toFixed(2)}:1</strong>
+      </div>
+      <div class="sr-tags">
+        <span class="sr-tag">${tierLabel(z.support_tier)} · ${z.quality_score}/100</span>
+        ${tagsHtml}
+      </div>
+    `;
+    card.addEventListener("click", () => {
+      state.selectedZoneId = z.zone_id;
+      renderBuyZoneCards(analysis);
+      updateSelectedZoneNumbers(analysis);
+      drawChartOverlays(analysis);
+    });
+    wrap.appendChild(card);
+  });
+}
+
+function updateSelectedZoneNumbers(analysis) {
+  const plan = getSelectedZonePlan(analysis);
+  if (!plan) return;
+
+  document.getElementById("scoreBadge").textContent = `${plan.quality_score || analysis.ticket.score}/100`;
+  document.getElementById("valRR").textContent = `${plan.rr_ratio.toFixed(2)} : 1`;
+  document.getElementById("valRR").style.color = plan.rr_ratio >= state.minRR ? "var(--green)" : "var(--amber)";
+  document.getElementById("valBreakeven").textContent = `${plan.breakeven_winrate_pct.toFixed(1)}%`;
+
+  document.getElementById("valTarget2").textContent = fmtPrice(plan.target_2, analysis.currency);
+  document.getElementById("valTarget1").textContent = fmtPrice(plan.target_1, analysis.currency);
+  document.getElementById("valEntry").textContent = fmtPrice(plan.entry_price, analysis.currency);
+  document.getElementById("valZoneBand").textContent = `${fmtPrice(plan.zone_low)} – ${fmtPrice(plan.zone_high)}`;
+  document.getElementById("valStop").textContent = fmtPrice(plan.stop_loss, analysis.currency);
+
+  recalculateClientPositionSize();
+}
+
+function recalculateClientPositionSize() {
+  if (!state.activeAnalysis) return;
+  const a = state.activeAnalysis;
+  const plan = getSelectedZonePlan(a);
+  if (!plan) return;
+
+  const entry = plan.entry_price;
+  const riskPerShare = Math.max(entry - plan.stop_loss, 0.001);
+  const rewardPerShare = Math.max(plan.target_2 - entry, 0);
+
+  const maxRiskCash = state.accountSize * (state.riskPct / 100.0);
+  const maxPosCash = state.accountSize * (state.maxPosPct / 100.0);
+
+  const sharesByRisk = Math.floor(maxRiskCash / riskPerShare);
+  const sharesByCap = entry > 0 ? Math.floor(maxPosCash / entry) : 0;
+  const shares = Math.max(0, Math.min(sharesByRisk, sharesByCap));
+
+  const posVal = shares * entry;
+  const posPct = state.accountSize > 0 ? (posVal / state.accountSize) * 100 : 0;
+  const riskAmt = shares * riskPerShare;
+  const rewardAmt = shares * rewardPerShare;
+
+  document.getElementById("valShares").textContent = `${shares} Stk.`;
+  document.getElementById("valPosValue").textContent = `${posVal.toFixed(2)} ${a.currency} (${posPct.toFixed(1)}%)`;
+  document.getElementById("valRiskAmt").textContent = `-${riskAmt.toFixed(2)} ${a.currency}`;
+  document.getElementById("valRewardAmt").textContent = `+${rewardAmt.toFixed(2)} ${a.currency}`;
 }
 
 function renderSRMatrix(analysis) {
@@ -420,32 +577,6 @@ function renderSRMatrix(analysis) {
     : `<p class="muted">${t("noResistances")}</p>`;
 }
 
-function recalculateClientPositionSize() {
-  if (!state.activeAnalysis) return;
-  const a = state.activeAnalysis;
-  const tk = a.ticket;
-  const entry = tk.entry;
-  const riskPerShare = Math.max(entry - tk.stop_loss, 0.001);
-  const rewardPerShare = Math.max(tk.target_2 - entry, 0);
-
-  const maxRiskCash = state.accountSize * (state.riskPct / 100.0);
-  const maxPosCash = state.accountSize * (state.maxPosPct / 100.0);
-
-  const sharesByRisk = Math.floor(maxRiskCash / riskPerShare);
-  const sharesByCap = entry > 0 ? Math.floor(maxPosCash / entry) : 0;
-  const shares = Math.max(0, Math.min(sharesByRisk, sharesByCap));
-
-  const posVal = shares * entry;
-  const posPct = state.accountSize > 0 ? (posVal / state.accountSize) * 100 : 0;
-  const riskAmt = shares * riskPerShare;
-  const rewardAmt = shares * rewardPerShare;
-
-  document.getElementById("valShares").textContent = `${shares} pcs`;
-  document.getElementById("valPosValue").textContent = `${posVal.toFixed(2)} ${a.currency} (${posPct.toFixed(1)}%)`;
-  document.getElementById("valRiskAmt").textContent = `-${riskAmt.toFixed(2)} ${a.currency}`;
-  document.getElementById("valRewardAmt").textContent = `+${rewardAmt.toFixed(2)} ${a.currency}`;
-}
-
 function renderScanList() {
   const wrap = document.getElementById("scanList");
   if (!state.scanRows.length) {
@@ -458,29 +589,31 @@ function renderScanList() {
     card.className = `scan-card ${row.symbol === state.selectedSymbol ? "active" : ""}`;
     const chgColor = row.change_pct >= 0 ? "text-success" : "text-danger";
     const chgSign = row.change_pct >= 0 ? "+" : "";
-    const rrClass = row.actionable ? "rr-good" : "rr-wait";
-    const supTxt = row.nearest_support
-      ? `${t("supShort")}: ${fmtPrice(row.nearest_support)} (${row.nearest_support_score}%)`
-      : `${t("supShort")}: --`;
-    const resTxt = row.nearest_resistance
-      ? `${t("resShort")}: ${fmtPrice(row.nearest_resistance)} (${row.nearest_resistance_score}%)`
-      : `${t("resShort")}: --`;
+
+    const zStatus = row.best_zone_status;
+    const badgeCls = zStatus === "IN_ZONE" ? "rr-inzone" : (zStatus === "APPROACHING" ? "rr-near" : "rr-wait");
+    const zoneRr = row.best_zone_rr || row.rr_ratio;
+    const zoneBandTxt =
+      row.best_zone_low && row.best_zone_high
+        ? `KZ 1: ${fmtPrice(row.best_zone_low)}–${fmtPrice(row.best_zone_high)}`
+        : `Entry: ${fmtPrice(row.entry)}`;
 
     card.innerHTML = `
       <div class="scan-top">
         <span class="scan-sym">${row.symbol}</span>
-        <span class="scan-rr ${rrClass}">CRV ${row.rr_ratio.toFixed(2)}:1</span>
+        <span class="scan-rr ${badgeCls}">CRV ${zoneRr.toFixed(2)}:1</span>
       </div>
       <div class="scan-mid">
         <span>${fmtPrice(row.last_price, row.currency)} <strong class="${chgColor}">(${chgSign}${row.change_pct.toFixed(2)}%)</strong></span>
-        <span>52W: ${row.drawdown_52w_pct.toFixed(1)}% · S:${row.score}</span>
+        <span>52W: ${row.drawdown_52w_pct.toFixed(1)}%</span>
       </div>
       <div class="scan-sr-mini">
-        <span class="text-success">${supTxt}</span>
-        <span class="text-danger">${resTxt}</span>
+        <span class="text-success"><strong>${zoneBandTxt}</strong></span>
+        <span>${statusBadgeText(zStatus, row.best_zone_distance_pct)}</span>
       </div>
       <div class="scan-bot">
-        <span>${bi(row.summary)}</span>
+        <span>Score ${row.best_zone_score || row.score}/100</span>
+        <span>RSI ${row.rsi14.toFixed(0)}</span>
       </div>
     `;
     card.addEventListener("click", () => loadTicker(row.symbol));
@@ -512,37 +645,12 @@ function renderTickerDetails(a, updateChartData = true) {
   document.getElementById("activeRvol").textContent = `${a.rvol.toFixed(2)}x`;
   document.getElementById("activeAtr").textContent = `${tk.atr} (${tk.atr_pct}%)`;
 
-  document.getElementById("scoreBadge").textContent = `${tk.score}/100`;
-  const banner = document.getElementById("setupBanner");
-  banner.textContent = bi(tk.summary);
-  banner.className = `setup-banner ${tk.actionable ? "actionable" : "wait"}`;
-
-  document.getElementById("valRR").textContent = `${tk.rr_ratio.toFixed(2)} : 1`;
-  document.getElementById("valRR").style.color = tk.rr_ratio >= state.minRR ? "var(--green)" : "var(--amber)";
-  document.getElementById("valBreakeven").textContent = `${tk.breakeven_winrate_pct.toFixed(1)}%`;
-
-  document.getElementById("valTarget2").textContent = fmtPrice(tk.target_2, a.currency);
-  document.getElementById("valTarget1").textContent = fmtPrice(tk.target_1, a.currency);
-  document.getElementById("valEntry").textContent = fmtPrice(tk.entry, a.currency);
-
-  const rowT2 = document.getElementById("rowTranche2");
-  if (tk.tranche_2_entry && state.strategy !== "swing") {
-    rowT2.classList.remove("hidden");
-    document.getElementById("valTranche2").textContent = fmtPrice(tk.tranche_2_entry, a.currency);
-  } else {
-    rowT2.classList.add("hidden");
-  }
-
-  document.getElementById("valWatch").textContent = fmtPrice(tk.optimal_pullback_entry, a.currency);
-  document.getElementById("valStop").textContent = fmtPrice(tk.stop_loss, a.currency);
-
-  recalculateClientPositionSize();
+  renderBuyZoneCards(a);
+  updateSelectedZoneNumbers(a);
   renderSRMatrix(a);
 
-  // Reasons
   document.getElementById("reasonsList").innerHTML = tk.reasons.map((r) => `<li>${bi(r)}</li>`).join("");
 
-  // Guardrails
   document.getElementById("guardrailsList").innerHTML = a.guardrails
     .map(
       (g) => `
@@ -553,7 +661,6 @@ function renderTickerDetails(a, updateChartData = true) {
     )
     .join("");
 
-  // News
   const nList = document.getElementById("newsList");
   if (!a.headlines.length) {
     nList.innerHTML = `<p class="muted">${t("noNews")}</p>`;
@@ -571,13 +678,7 @@ function renderTickerDetails(a, updateChartData = true) {
 
   if (updateChartData && a.candles.length) {
     candleSeries.setData(
-      a.candles.map((c) => ({
-        time: c.time,
-        open: c.open,
-        high: c.high,
-        low: c.low,
-        close: c.close,
-      }))
+      a.candles.map((c) => ({ time: c.time, open: c.open, high: c.high, low: c.low, close: c.close }))
     );
     volumeSeries.setData(
       a.candles.map((c) => ({
@@ -638,6 +739,7 @@ async function runWatchlistScan() {
 
 async function loadTicker(symbol) {
   state.selectedSymbol = symbol;
+  state.selectedZoneId = "ZONE_1";
   state.activeAiResult = null;
   document.getElementById("aiOutput").innerHTML = `<p class="muted">${t("aiPlaceholder")}</p>`;
   renderScanList();
@@ -658,33 +760,58 @@ async function loadTicker(symbol) {
 
 function renderAiResult(ai) {
   state.activeAiResult = ai;
-  const bulls = ai.bull_points.map((b) => `<li>${bi(b)}</li>`).join("");
-  const risks = ai.risk_points.map((r) => `<li>${bi(r)}</li>`).join("");
+  const bulls = (ai.bull_points || []).map((b) => `<li>${bi(b)}</li>`).join("");
+  const risks = (ai.risk_points || []).map((r) => `<li>${bi(r)}</li>`).join("");
+  const zoneEvalHtml = ai.zone_evaluation
+    ? `<div style="margin:6px 0;padding:6px 8px;background:#0f172a;border-radius:5px;font-size:12px;"><strong>${ai.recommended_zone}:</strong> ${bi(ai.zone_evaluation)}</div>`
+    : "";
+
   document.getElementById("aiOutput").innerHTML = `
-    <div style="margin-bottom:6px;">
+    <div style="margin-bottom:5px;">
       <span class="ai-verdict verdict-${ai.verdict}">${ai.verdict}</span>
       <strong>${bi(ai.headline)}</strong>
-      <div class="muted" style="margin-top:2px;">Engine: ${ai.provider}</div>
+      <div class="muted" style="margin-top:2px;">Provider: ${ai.provider}</div>
     </div>
-    <div class="muted" style="font-weight:700;margin-top:6px;">${t("bullPoints")}:</div>
+    ${zoneEvalHtml}
+    <div class="muted" style="font-weight:700;margin-top:5px;">${t("bullPoints")}:</div>
     <ul class="reason-list">${bulls}</ul>
-    <div class="muted" style="font-weight:700;margin-top:6px;">${t("riskPoints")}:</div>
+    <div class="muted" style="font-weight:700;margin-top:5px;">${t("riskPoints")}:</div>
     <ul class="reason-list">${risks}</ul>
   `;
+
+  if (state.activeAnalysis && (ai.recommended_zone === "ZONE_1" || ai.recommended_zone === "ZONE_2")) {
+    state.selectedZoneId = ai.recommended_zone;
+    renderBuyZoneCards(state.activeAnalysis);
+    updateSelectedZoneNumbers(state.activeAnalysis);
+    drawChartOverlays(state.activeAnalysis);
+  }
 }
 
 async function runAiCheck() {
   if (!state.selectedSymbol) return;
   const btn = document.getElementById("btnRunAi");
   btn.disabled = true;
+  const out = document.getElementById("aiOutput");
+  out.innerHTML = `<p class="muted">Running Buy-Zone evaluation (${state.orModel})...</p>`;
+
   try {
-    const res = await fetch(
-      `/api/ai/${encodeURIComponent(state.selectedSymbol)}?timeframe=${state.timeframe}&strategy=${state.strategy}&min_rr=${state.minRR}`
-    );
-    if (res.ok) {
-      const data = await res.json();
-      renderAiResult(data);
+    const params = new URLSearchParams({
+      timeframe: state.timeframe,
+      strategy: state.strategy,
+      min_rr: String(state.minRR),
+      model: state.orModel,
+    });
+    const headers = {};
+    if (state.orKey) {
+      headers["X-OpenRouter-Key"] = state.orKey;
     }
+    const res = await fetch(`/api/ai/${encodeURIComponent(state.selectedSymbol)}?${params}`, { headers });
+    const data = await res.json();
+    if (!res.ok) {
+      out.innerHTML = `<p class="text-danger">${data.detail || "AI request failed"}</p>`;
+      return;
+    }
+    renderAiResult(data);
   } finally {
     btn.disabled = false;
   }
@@ -704,8 +831,7 @@ function renderBacktestStats(bt) {
     <span class="metric-chip">${t("btDD")}: <strong class="text-danger">-${bt.max_drawdown_pct}%</strong></span>
   `;
 
-  const tbody = document.getElementById("btTradesBody");
-  tbody.innerHTML = bt.trades
+  document.getElementById("btTradesBody").innerHTML = bt.trades
     .map((tr) => {
       const cls = tr.r_multiple > 0 ? "text-success" : "text-danger";
       return `
@@ -760,17 +886,23 @@ async function bootstrap() {
   document.getElementById("inpRiskPct").value = state.riskPct;
   document.getElementById("inpMaxPosPct").value = state.maxPosPct;
   document.getElementById("inpMinRR").value = state.minRR;
+  document.getElementById("orKeyInput").value = state.orKey;
 
-  const [statusRes, presetsRes] = await Promise.all([
+  const [statusRes, presetsRes, modelsRes] = await Promise.all([
     fetch("/api/status"),
     fetch("/api/presets"),
+    fetch("/api/openrouter/models"),
   ]);
   const status = await statusRes.json();
   state.presets = await presetsRes.json();
+  state.orEnvEnabled = Boolean(status.openrouter_env_enabled);
+  const models = await modelsRes.json();
+  populateModelDropdown(models);
 
+  const hasOr = Boolean(state.orKey || state.orEnvEnabled || status.llm_enabled);
   document.getElementById("statusPills").innerHTML = `
     <span class="pill on">Quant v${status.version}</span>
-    <span class="pill ${status.llm_enabled ? "on" : ""}">LLM: ${status.llm_enabled ? "ON" : "Rule"}</span>
+    <span class="pill ${hasOr ? "on" : ""}" id="orStatusPill">OpenRouter: ${hasOr ? "READY" : "Rule-Mode"}</span>
   `;
   if (status.alpaca_paper_enabled) {
     document.getElementById("alpacaBox").classList.remove("hidden");
@@ -800,6 +932,33 @@ async function bootstrap() {
     }
   });
 
+  document.getElementById("orModelSelect").addEventListener("change", (e) => {
+    state.orModel = e.target.value;
+    localStorage.setItem("rradar_or_model", state.orModel);
+  });
+
+  document.getElementById("orKeyInput").addEventListener("input", (e) => {
+    state.orKey = e.target.value.trim();
+    localStorage.setItem("rradar_or_key", state.orKey);
+    const pill = document.getElementById("orStatusPill");
+    const active = Boolean(state.orKey || state.orEnvEnabled);
+    if (pill) {
+      pill.className = `pill ${active ? "on" : ""}`;
+      pill.textContent = `OpenRouter: ${active ? "READY" : "Rule-Mode"}`;
+    }
+  });
+
+  document.getElementById("btnRefreshModels").addEventListener("click", async () => {
+    const btn = document.getElementById("btnRefreshModels");
+    btn.disabled = true;
+    try {
+      const r = await fetch("/api/openrouter/models?refresh=true");
+      if (r.ok) populateModelDropdown(await r.json());
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
   document.getElementById("btnRescan").addEventListener("click", runWatchlistScan);
   document.getElementById("symbolsInput").addEventListener("keydown", (e) => {
     if (e.key === "Enter") runWatchlistScan();
@@ -817,7 +976,6 @@ async function bootstrap() {
     btn.addEventListener("click", () => {
       state.strategy = btn.dataset.strat;
       localStorage.setItem("rradar_strategy", state.strategy);
-      // For long-term investor mode, switch away from intraday 1h/4h automatically if selected
       if (state.strategy === "longterm" && (state.timeframe === "1h" || state.timeframe === "4h")) {
         state.timeframe = "1d";
         localStorage.setItem("rradar_tf", "1d");
@@ -874,7 +1032,7 @@ async function bootstrap() {
 
   document.getElementById("btnAlpacaOrder").addEventListener("click", async () => {
     if (!state.activeAnalysis) return;
-    const tk = state.activeAnalysis.ticket;
+    const plan = getSelectedZonePlan(state.activeAnalysis);
     const msg = document.getElementById("alpacaMsg");
     msg.textContent = "Submitting paper bracket order...";
     const res = await fetch("/api/paper-order", {
@@ -882,10 +1040,10 @@ async function bootstrap() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         symbol: state.activeAnalysis.symbol,
-        qty: Math.max(1, tk.shares),
-        limit_price: tk.actionable ? tk.entry : tk.optimal_pullback_entry,
-        stop_loss: tk.stop_loss,
-        take_profit: tk.target_2,
+        qty: Math.max(1, plan.shares || 1),
+        limit_price: plan.entry_price,
+        stop_loss: plan.stop_loss,
+        take_profit: plan.target_2,
       }),
     });
     const out = await res.json();

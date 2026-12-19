@@ -5,20 +5,22 @@ from pathlib import Path
 from typing import Any
 
 import pandas as pd
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, Header, HTTPException, Query
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from rradar import __version__
-from rradar.ai.analyst import run_ai_catalyst_check
+from rradar.ai.analyst import fetch_openrouter_models, run_ai_catalyst_check
 from rradar.ai.guardrails import build_guardrails
 from rradar.config import SETTINGS, WATCHLIST_PRESETS
 from rradar.engine.backtester import run_walk_forward_backtest
+from rradar.engine.buy_zones import detect_potential_buy_zones
 from rradar.engine.indicators import compute_indicators, detect_support_resistance
 from rradar.engine.setups import evaluate_setup
 from rradar.models import (
     AICheckResult,
     BacktestResult,
+    BilingualText,
     Candle,
     PaperOrderRequest,
     ScanRow,
@@ -36,7 +38,7 @@ WEB_DIR = Path(__file__).resolve().parent.parent / "web"
 
 app = FastAPI(
     title="rradar API",
-    description="Open-Source Risk/Reward (CRV), Multi-Strategy & Institutional Support/Resistance Radar",
+    description="Open-Source Multi-Strategy Buy-Zone, CRV & Support/Resistance Radar with OpenRouter AI",
     version=__version__,
 )
 
@@ -100,6 +102,53 @@ def build_ticker_analysis(
         strategy=strategy,
     )
 
+    buy_zones = detect_potential_buy_zones(
+        df=df,
+        supports=supports,
+        resistances=resistances,
+        strategy=strategy,
+        account_size=account_size,
+        risk_pct=risk_pct,
+        max_position_pct=max_position_pct,
+        min_rr=min_rr,
+    )
+
+    # Anchor primary ticket to Potential Buy Zone 1 whenever market price itself isn't already a better trigger!
+    if buy_zones:
+        bz1 = buy_zones[0]
+        bz2 = buy_zones[1] if len(buy_zones) > 1 else None
+        if not ticket.actionable:
+            in_zone_now = bz1.status == "IN_ZONE" and bz1.rr_ratio >= min_rr
+            ticket.entry = bz1.entry_price
+            ticket.stop_loss = bz1.stop_loss
+            ticket.target_1 = bz1.target_1
+            ticket.target_2 = bz1.target_2
+            ticket.rr_ratio = bz1.rr_ratio
+            ticket.rr_target_1 = bz1.rr_target_1
+            ticket.breakeven_winrate_pct = bz1.breakeven_winrate_pct
+            ticket.optimal_pullback_entry = bz1.entry_price
+            ticket.tranche_2_entry = bz2.entry_price if bz2 else ticket.tranche_2_entry
+            ticket.shares = bz1.shares
+            ticket.position_value = bz1.position_value
+            ticket.position_pct = bz1.position_pct
+            ticket.risk_amount = bz1.risk_amount
+            ticket.reward_amount = bz1.reward_amount
+            ticket.score = max(ticket.score, bz1.quality_score)
+            ticket.actionable = in_zone_now
+            ticket.setup_type = "SUPPORT_REVERSAL" if in_zone_now else "BUY_ZONE_WATCH"
+            ticket.summary = (
+                BilingualText(
+                    en=f"LIVE in Buy Zone 1 ({bz1.zone_low:.2f}–{bz1.zone_high:.2f}) · {bz1.rr_ratio:.2f}R",
+                    de=f"JETZT in Kaufzone 1 ({bz1.zone_low:.2f}–{bz1.zone_high:.2f}) · CRV {bz1.rr_ratio:.2f}:1",
+                )
+                if in_zone_now
+                else BilingualText(
+                    en=f"Buy Zone 1 @ {bz1.entry_price:.2f} ({bz1.distance_pct:+.1f}%) · {bz1.rr_ratio:.2f}R",
+                    de=f"Kaufzone 1 @ {bz1.entry_price:.2f} ({bz1.distance_pct:+.1f} %) · CRV {bz1.rr_ratio:.2f}:1",
+                )
+            )
+            ticket.reasons.insert(0, bz1.rationale)
+
     earnings_date = None
     days_to_earnings = None
     headlines = []
@@ -156,6 +205,7 @@ def build_ticker_analysis(
         ema200=ema200_val,
         trend_regime=regime,
         ticket=ticket,
+        buy_zones=buy_zones,
         supports=supports,
         resistances=resistances,
         guardrails=guardrails,
@@ -170,10 +220,21 @@ def build_ticker_analysis(
 def api_status() -> dict[str, Any]:
     return {
         "version": __version__,
-        "llm_enabled": bool(SETTINGS.gemini_api_key or SETTINGS.openai_api_key),
+        "openrouter_env_enabled": bool(SETTINGS.openrouter_api_key),
+        "default_openrouter_model": SETTINGS.openrouter_model,
+        "llm_enabled": bool(
+            SETTINGS.openrouter_api_key
+            or SETTINGS.gemini_api_key
+            or SETTINGS.openai_api_key
+        ),
         "finnhub_enabled": bool(SETTINGS.finnhub_api_key),
         "alpaca_paper_enabled": is_alpaca_configured(),
     }
+
+
+@app.get("/api/openrouter/models")
+def api_openrouter_models(refresh: bool = Query(False)) -> list[dict[str, str]]:
+    return fetch_openrouter_models(live_refresh=refresh)
 
 
 @app.get("/api/presets")
@@ -216,6 +277,7 @@ def api_scan(
             has_warn = any(g.level in ("block", "warn") for g in a.guardrails)
             sup0 = a.supports[0] if a.supports else None
             res0 = a.resistances[0] if a.resistances else None
+            bz1 = a.buy_zones[0] if a.buy_zones else None
             return ScanRow(
                 symbol=a.symbol,
                 name=a.name,
@@ -235,6 +297,13 @@ def api_scan(
                 target_2=a.ticket.target_2,
                 rr_ratio=a.ticket.rr_ratio,
                 optimal_pullback_entry=a.ticket.optimal_pullback_entry,
+                best_zone_low=bz1.zone_low if bz1 else None,
+                best_zone_high=bz1.zone_high if bz1 else None,
+                best_zone_entry=bz1.entry_price if bz1 else None,
+                best_zone_rr=bz1.rr_ratio if bz1 else None,
+                best_zone_distance_pct=bz1.distance_pct if bz1 else None,
+                best_zone_status=bz1.status if bz1 else None,
+                best_zone_score=bz1.quality_score if bz1 else None,
                 nearest_support=sup0.price if sup0 else None,
                 nearest_support_score=sup0.strength_score if sup0 else None,
                 nearest_resistance=res0.price if res0 else None,
@@ -251,8 +320,15 @@ def api_scan(
     with ThreadPoolExecutor(max_workers=6) as pool:
         results = [r for r in pool.map(_worker, sym_list) if r is not None]
 
+    # Sort: 1) Currently IN BUY ZONE, 2) Approaching Buy Zone, 3) Quality Score & R:R
+    status_prio = {"IN_ZONE": 2, "APPROACHING": 1, "LIMIT_WAIT": 0, None: 0}
     results.sort(
-        key=lambda r: (1 if r.actionable else 0, r.score, r.rr_ratio),
+        key=lambda r: (
+            1 if r.actionable else 0,
+            status_prio.get(r.best_zone_status, 0),
+            r.score,
+            r.rr_ratio,
+        ),
         reverse=True,
     )
     return results
@@ -317,6 +393,8 @@ def api_ai_check(
     timeframe: str = Query("1d"),
     strategy: StrategyMode = Query("swing"),
     min_rr: float = Query(2.0, gt=0.5, le=10),
+    model: str | None = Query(None),
+    x_openrouter_key: str | None = Header(default=None),
 ) -> AICheckResult:
     try:
         analysis = build_ticker_analysis(
@@ -327,9 +405,13 @@ def api_ai_check(
             include_news=True,
             max_candles=0,
         )
-        return run_ai_catalyst_check(analysis)
+        return run_ai_catalyst_check(
+            analysis,
+            openrouter_key_override=x_openrouter_key,
+            model_override=model,
+        )
     except ValueError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"AI check failed: {exc}") from exc
 
