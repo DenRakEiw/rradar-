@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>rradar — Risk/Reward & Swing-Setup Radar</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+  <script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo-dot"></div>
+      <span class="brand-name">rradar</span>
+      <span class="brand-tag" data-i18n="subtitle">Risk/Reward & Swing-Setup Radar</span>
+    </div>
+
+    <div class="topbar-controls">
+      <div class="timeframe-group" id="timeframeGroup">
+        <button class="tf-btn active" data-tf="1d">1D</button>
+        <button class="tf-btn" data-tf="4h">4H</button>
+        <button class="tf-btn" data-tf="1h">1H</button>
+      </div>
+
+      <div class="status-pills" id="statusPills"></div>
+
+      <div class="lang-switch" id="langSwitch" title="Switch UI Language / Sprache wechseln">
+        <button class="lang-btn active" data-lang="en">EN</button>
+        <button class="lang-btn" data-lang="de">DE</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <!-- LEFT PANEL: WATCHLIST SCANNER -->
+    <aside class="panel panel-left">
+      <div class="panel-header">
+        <h2 data-i18n="watchlistRadar">Watchlist Radar</h2>
+        <button id="btnRescan" class="btn btn-sm btn-primary" data-i18n="scanNow">Scan</button>
+      </div>
+
+      <div class="scanner-controls">
+        <label class="field-label" data-i18n="presetLabel">Preset Universe</label>
+        <select id="presetSelect" class="input"></select>
+
+        <label class="field-label" data-i18n="customTickersLabel">Tickers (comma-separated, e.g. NVDA, SYM, 9880.HK, HOT.DE)</label>
+        <div class="ticker-input-row">
+          <input id="symbolsInput" type="text" class="input" placeholder="NVDA, GOOGL, SYM, 9880.HK" />
+        </div>
+      </div>
+
+      <div id="scanList" class="scan-list">
+        <div class="empty-state" data-i18n="loadingScan">Scanning watchlist...</div>
+      </div>
+    </aside>
+
+    <!-- CENTER PANEL: TRADINGVIEW CHART + BOTTOM TABS -->
+    <section class="panel panel-center">
+      <div class="chart-header">
+        <div class="ticker-headline">
+          <div class="ticker-title-row">
+            <h1 id="activeSymbol">---</h1>
+            <span id="activeName" class="ticker-name">Select a symbol</span>
+            <span id="activeRegime" class="badge">---</span>
+          </div>
+          <div class="ticker-metrics-row">
+            <span id="activePrice" class="price-big">---</span>
+            <span id="activeChange" class="change-pill">---</span>
+            <span class="metric-chip">RSI(14): <strong id="activeRsi">--</strong></span>
+            <span class="metric-chip">RVOL: <strong id="activeRvol">--</strong></span>
+            <span class="metric-chip">ATR: <strong id="activeAtr">--</strong></span>
+          </div>
+        </div>
+
+        <div class="chart-toggles">
+          <label class="toggle-chip"><input type="checkbox" id="chkEma" checked /> <span>EMA 20/50/200</span></label>
+          <label class="toggle-chip"><input type="checkbox" id="chkZones" checked /> <span data-i18n="srZones">S/R Zones</span></label>
+        </div>
+      </div>
+
+      <div id="tvChart" class="tv-chart"></div>
+
+      <!-- BOTTOM ANALYSIS & BACKTEST TABS -->
+      <div class="bottom-drawer">
+        <div class="tab-bar">
+          <button class="tab-btn active" data-tab="tabGuardrails" data-i18n="tabRiskAi">Setup Rationale, Guardrails & AI Co-Pilot</button>
+          <button class="tab-btn" data-tab="tabBacktest" data-i18n="tabBacktest">Walk-Forward Backtest (Strategy vs. Buy & Hold)</button>
+          <button class="tab-btn" data-tab="tabNews" data-i18n="tabNews">News & Catalysts</button>
+        </div>
+
+        <!-- TAB 1: RATIONALE, GUARDRAILS & AI -->
+        <div id="tabGuardrails" class="tab-pane active">
+          <div class="two-col">
+            <div>
+              <h3 class="subhead" data-i18n="setupReasonsTitle">Quantitative Setup Rationale</h3>
+              <ul id="reasonsList" class="reason-list"></ul>
+
+              <h3 class="subhead mt-12" data-i18n="guardrailsTitle">Execution & Event Guardrails</h3>
+              <div id="guardrailsList" class="guardrails-list"></div>
+            </div>
+
+            <div class="ai-box">
+              <div class="ai-box-header">
+                <h3 class="subhead" data-i18n="aiCopilotTitle">AI Risk & Catalyst Co-Pilot</h3>
+                <button id="btnRunAi" class="btn btn-sm btn-accent" data-i18n="runAiBtn">Run AI Check</button>
+              </div>
+              <div id="aiOutput" class="ai-output">
+                <p class="muted" data-i18n="aiPlaceholder">Click "Run AI Check" to evaluate technical asymmetry against earnings proximity & recent headlines.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 2: WALK-FORWARD BACKTEST -->
+        <div id="tabBacktest" class="tab-pane">
+          <div class="bt-toolbar">
+            <div class="bt-controls">
+              <span class="field-label-inline" data-i18n="btHorizon">Horizon:</span>
+              <select id="btPeriod" class="input input-sm">
+                <option value="2y">2Y</option>
+                <option value="3y" selected>3Y</option>
+                <option value="5y">5Y</option>
+              </select>
+              <button id="btnRunBacktest" class="btn btn-sm btn-primary" data-i18n="runBacktestBtn">Run Walk-Forward Backtest</button>
+            </div>
+            <div id="btStatsRow" class="bt-stats-row"></div>
+          </div>
+
+          <div class="bt-grid">
+            <div id="btChart" class="bt-chart"></div>
+            <div class="bt-trades-wrap">
+              <table class="trades-table">
+                <thead>
+                  <tr>
+                    <th data-i18n="thEntry">Entry</th>
+                    <th data-i18n="thExit">Exit</th>
+                    <th data-i18n="thResult">Result</th>
+                    <th>R</th>
+                    <th>%</th>
+                  </tr>
+                </thead>
+                <tbody id="btTradesBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 3: NEWS -->
+        <div id="tabNews" class="tab-pane">
+          <div id="newsList" class="news-list"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- RIGHT PANEL: CRV & POSITION SIZE CALCULATOR -->
+    <aside class="panel panel-right">
+      <div class="panel-header">
+        <h2 data-i18n="ticketTitle">CRV & Position Sizer</h2>
+        <span id="scoreBadge" class="score-badge">--/100</span>
+      </div>
+
+      <div id="setupBanner" class="setup-banner">---</div>
+
+      <div class="rr-hero">
+        <div class="rr-block">
+          <span class="rr-label" data-i18n="rrRatioLabel">CRV / R:R Ratio</span>
+          <span id="valRR" class="rr-value">--</span>
+        </div>
+        <div class="rr-block">
+          <span class="rr-label" data-i18n="winrateNeeded">Breakeven Win-Rate</span>
+          <span id="valBreakeven" class="rr-subvalue">--</span>
+        </div>
+      </div>
+
+      <div class="levels-card">
+        <div class="level-row level-t2">
+          <span data-i18n="lblTarget2">Target 2 (Main)</span>
+          <strong id="valTarget2">--</strong>
+        </div>
+        <div class="level-row level-t1">
+          <span data-i18n="lblTarget1">Target 1 (Partial)</span>
+          <strong id="valTarget1">--</strong>
+        </div>
+        <div class="level-row level-entry">
+          <span data-i18n="lblEntry">Entry Price</span>
+          <strong id="valEntry">--</strong>
+        </div>
+        <div class="level-row level-watch" id="rowWatch">
+          <span data-i18n="lblWatch">2.5R Pullback Limit</span>
+          <strong id="valWatch">--</strong>
+        </div>
+        <div class="level-row level-stop">
+          <span data-i18n="lblStop">Hard Stop-Loss</span>
+          <strong id="valStop">--</strong>
+        </div>
+      </div>
+
+      <div class="divider"></div>
+
+      <h3 class="subhead" data-i18n="riskParamsTitle">Local Risk Parameters (Browser Only)</h3>
+      <div class="risk-form">
+        <div class="form-row">
+          <label data-i18n="lblAccount">Account Size</label>
+          <input id="inpAccount" type="number" step="500" min="500" value="10000" class="input input-sm" />
+        </div>
+        <div class="form-row">
+          <label data-i18n="lblRiskPct">Max Risk / Trade (%)</label>
+          <input id="inpRiskPct" type="number" step="0.25" min="0.25" max="5" value="1.0" class="input input-sm" />
+        </div>
+        <div class="form-row">
+          <label data-i18n="lblMaxPosPct">Max Position Cap (%)</label>
+          <input id="inpMaxPosPct" type="number" step="1" min="5" max="50" value="20" class="input input-sm" />
+        </div>
+        <div class="form-row">
+          <label data-i18n="lblMinRR">Min CRV (R:R) Filter</label>
+          <input id="inpMinRR" type="number" step="0.1" min="1.0" max="5.0" value="2.0" class="input input-sm" />
+        </div>
+      </div>
+
+      <div class="sizing-box">
+        <div class="sizing-row">
+          <span data-i18n="lblShares">Suggested Shares</span>
+          <strong id="valShares" class="highlight-val">--</strong>
+        </div>
+        <div class="sizing-row">
+          <span data-i18n="lblCapital">Position Value</span>
+          <strong id="valPosValue">--</strong>
+        </div>
+        <div class="sizing-row">
+          <span data-i18n="lblMaxLoss">Max Loss at Stop</span>
+          <strong id="valRiskAmt" class="text-danger">--</strong>
+        </div>
+        <div class="sizing-row">
+          <span data-i18n="lblTargetGain">Reward at Target 2</span>
+          <strong id="valRewardAmt" class="text-success">--</strong>
+        </div>
+      </div>
+
+      <div id="alpacaBox" class="alpaca-box hidden">
+        <button id="btnAlpacaOrder" class="btn btn-accent btn-block" data-i18n="btnPaperOrder">
+          Send Bracket Order to Alpaca Paper
+        </button>
+        <div id="alpacaMsg" class="small-msg"></div>
+      </div>
+
+      <p class="disclaimer" data-i18n="disclaimer">
+        Quantitative research tool — not financial advice. Always verify spreads & earnings dates.
+      </p>
+    </aside>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

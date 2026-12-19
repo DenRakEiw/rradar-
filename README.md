@@ -1,0 +1,58 @@
+# rradar — Risk/Reward & Technical Swing-Setup Radar
+
+**`rradar`** is an open-source technical swing-trading scanner, Risk/Reward (**CRV / R:R**) calculator, causal walk-forward backtester, and AI risk co-pilot.
+
+Built around a strict separation of concerns:
+1. **Deterministic Quant Math (Python / NumPy / Pandas):** Trend structure (`EMA 20/50/200`), Wilder `RSI(14)`, `MACD`, Wilder `ATR(14)` volatility-buffered Stop-Losses, fractal Support/Resistance clustering, honest R:R filtering (anti-FOMO `Optimal Pullback Entry` calculation), and `1%` account-risk position sizing.
+2. **Causal Walk-Forward Backtester:** Bar-by-bar historical simulation (`1Y`–`5Y`) with zero lookahead bias, conservative intrabar stop priority, and slippage/commission modeling (`10 bps` per leg).
+3. **Contextual Risk Guardrails & Optional AI Co-Pilot:** Flags imminent **Earnings Gap Risks**, exchange spread windows (e.g., Hong Kong `.HK` vs. Xetra `.DE` vs. US market overlap), and optionally synthesizes news catalysts via Google Gemini, OpenAI, or local Ollama.
+
+---
+
+## Features
+
+- **Zero API Keys Required to Start:** Out-of-the-box global market coverage (US, Xetra `.DE`, Hong Kong `.HK`, London `.L`, Switzerland `.SW`) powered by cached `yfinance` feeds.
+- **Interactive TradingView Chart (`Lightweight Charts`):** Visualizes candlesticks, volume, `EMA 20/50/200`, and plots **Entry**, **Stop-Loss**, **Target 1**, **Target 2**, and **Pullback Watch** lines directly onto the chart.
+- **Bilingual UI (`EN | DE`):** Instant toggle between English and German in the header.
+- **100% Local Privacy:** Account size, risk percentage, and custom watchlists live exclusively in your browser's `localStorage`. API keys (if used) stay in your untracked local `.env`.
+- **Optional Upgrades via `.env`:**
+  - `FINNHUB_API_KEY` for enriched company news
+  - `GEMINI_API_KEY` or `OPENAI_API_KEY` (or local Ollama URL) for LLM news-risk synthesis
+  - `ALPACA_API_KEY` + `ALPACA_SECRET_KEY` for 1-click bracket orders on a free Alpaca Paper Trading account
+
+---
+
+## Quickstart
+
+```bash
+git clone https://github.com/DenRakEiw/rradar-.git
+cd rradar-
+
+python -m venv .venv
+# Windows:
+.venv\Scripts\python -m pip install -r requirements.txt
+# macOS / Linux:
+# source .venv/bin/activate && pip install -r requirements.txt
+
+# Optional: configure .env for Finnhub / Gemini / OpenAI / Alpaca Paper
+cp .env.example .env
+
+# Launch server (http://127.0.0.1:8000)
+.venv\Scripts\python run.py --open
+```
+
+## Running Tests
+
+```bash
+.venv\Scripts\python -m pytest -v
+```
+
+---
+
+## Disclaimer
+
+`rradar` is an open-source educational and quantitative research tool. Nothing produced by this software constitutes financial, investment, or tax advice. Past backtest performance does not guarantee future results. Always verify corporate actions, liquidity, and spreads before placing real orders.
+
+## License
+
+MIT License — see [LICENSE](LICENSE).

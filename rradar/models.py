@@ -1,0 +1,173 @@
+from __future__ import annotations
+
+from typing import Literal
+from pydantic import BaseModel, Field
+
+
+class BilingualText(BaseModel):
+    en: str
+    de: str
+
+
+class Candle(BaseModel):
+    time: str | int
+    open: float
+    high: float
+    low: float
+    close: float
+    volume: float
+    ema20: float | None = None
+    ema50: float | None = None
+    ema200: float | None = None
+    rsi14: float | None = None
+    atr14: float | None = None
+
+
+class PriceZone(BaseModel):
+    price: float
+    strength: int = 1
+    kind: Literal["support", "resistance"]
+
+
+SetupKind = Literal[
+    "TREND_PULLBACK",
+    "SUPPORT_REVERSAL",
+    "VOLUME_BREAKOUT",
+    "WAIT_NO_EDGE",
+]
+
+
+class TradeTicket(BaseModel):
+    setup_type: SetupKind
+    actionable: bool
+    score: int = Field(ge=0, le=100)
+    entry: float
+    stop_loss: float
+    target_1: float
+    target_2: float
+    rr_ratio: float
+    rr_target_1: float
+    breakeven_winrate_pct: float
+    optimal_pullback_entry: float
+    shares: int
+    position_value: float
+    position_pct: float
+    risk_amount: float
+    reward_amount: float
+    atr: float
+    atr_pct: float
+    summary: BilingualText
+    reasons: list[BilingualText] = Field(default_factory=list)
+
+
+class GuardrailItem(BaseModel):
+    level: Literal["ok", "info", "warn", "block"]
+    code: str
+    title: BilingualText
+    detail: BilingualText
+
+
+class NewsHeadline(BaseModel):
+    title: str
+    publisher: str = ""
+    link: str = ""
+    published_at: str = ""
+
+
+class TickerAnalysis(BaseModel):
+    symbol: str
+    name: str
+    currency: str
+    exchange: str
+    timeframe: str
+    last_price: float
+    change_pct: float
+    rsi14: float
+    rvol: float
+    ema20: float | None = None
+    ema50: float | None = None
+    ema200: float | None = None
+    trend_regime: Literal["BULLISH", "NEUTRAL", "BEARISH"]
+    ticket: TradeTicket
+    supports: list[PriceZone] = Field(default_factory=list)
+    resistances: list[PriceZone] = Field(default_factory=list)
+    guardrails: list[GuardrailItem] = Field(default_factory=list)
+    earnings_date: str | None = None
+    days_to_earnings: int | None = None
+    headlines: list[NewsHeadline] = Field(default_factory=list)
+    candles: list[Candle] = Field(default_factory=list)
+
+
+class ScanRow(BaseModel):
+    symbol: str
+    name: str
+    currency: str
+    last_price: float
+    change_pct: float
+    rsi14: float
+    rvol: float
+    trend_regime: Literal["BULLISH", "NEUTRAL", "BEARISH"]
+    setup_type: SetupKind
+    actionable: bool
+    score: int
+    entry: float
+    stop_loss: float
+    target_2: float
+    rr_ratio: float
+    optimal_pullback_entry: float
+    shares: int
+    risk_amount: float
+    reward_amount: float
+    has_warning: bool
+    summary: BilingualText
+
+
+class BacktestTrade(BaseModel):
+    entry_date: str
+    exit_date: str
+    setup_type: str
+    entry_price: float
+    stop_loss: float
+    target_price: float
+    exit_price: float
+    outcome: Literal["WIN", "LOSS", "TIME_EXIT"]
+    r_multiple: float
+    return_pct: float
+
+
+class EquityPoint(BaseModel):
+    time: str
+    strategy: float
+    buy_hold: float
+
+
+class BacktestResult(BaseModel):
+    symbol: str
+    period: str
+    total_trades: int
+    wins: int
+    losses: int
+    win_rate_pct: float
+    profit_factor: float
+    avg_r_multiple: float
+    strategy_return_pct: float
+    buy_hold_return_pct: float
+    max_drawdown_pct: float
+    equity_curve: list[EquityPoint] = Field(default_factory=list)
+    trades: list[BacktestTrade] = Field(default_factory=list)
+
+
+class AICheckResult(BaseModel):
+    provider: str
+    verdict: Literal["GO", "CAUTION", "AVOID"]
+    headline: BilingualText
+    bull_points: list[BilingualText] = Field(default_factory=list)
+    risk_points: list[BilingualText] = Field(default_factory=list)
+
+
+class PaperOrderRequest(BaseModel):
+    symbol: str
+    qty: int = Field(gt=0)
+    limit_price: float = Field(gt=0)
+    stop_loss: float = Field(gt=0)
+    take_profit: float = Field(gt=0)
