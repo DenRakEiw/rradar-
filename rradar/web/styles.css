@@ -282,6 +282,85 @@ body {
 .badge-NEUTRAL { color: var(--amber); border: 1px solid rgba(245, 158, 11, 0.4); }
 .badge-horizon { color: #c4b5fd; border: 1px solid rgba(139, 92, 246, 0.45); background: rgba(139, 92, 246, 0.12); }
 .badge-fx { color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.45); background: rgba(16, 185, 129, 0.12); }
+.badge-trend { color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.45); background: rgba(56, 189, 248, 0.12); }
+
+.chip-holding {
+  border: 1px solid rgba(234, 179, 8, 0.5);
+  color: #fde047;
+  background: rgba(234, 179, 8, 0.12);
+}
+
+.measure-btn.active {
+  background: var(--amber);
+  color: #111827;
+  border-color: var(--amber);
+  font-weight: 800;
+}
+
+.chart-stage {
+  position: relative;
+  flex: 1;
+  min-height: 255px;
+  width: 100%;
+  display: flex;
+}
+
+.ruler-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 15;
+}
+
+.ruler-label {
+  position: absolute;
+  z-index: 16;
+  pointer-events: none;
+  padding: 6px 10px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  background: rgba(15, 23, 42, 0.94);
+  border: 1px solid var(--blue);
+  color: #fff;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+  white-space: nowrap;
+}
+
+.pf-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.pf-actions { display: flex; gap: 6px; align-items: center; }
+
+.pf-table-wrap {
+  max-height: 185px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.pf-row-click { cursor: pointer; }
+.pf-row-click:hover { background: var(--bg-hover); }
+
+.pf-tag {
+  font-size: 10px;
+  font-weight: 800;
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+.tag-LOSS_HARVEST { background: rgba(239, 68, 68, 0.2); color: #f87171; }
+.tag-CLEANUP_0 { background: rgba(245, 158, 11, 0.18); color: var(--amber); }
+.tag-CLUSTER_RISK { background: rgba(139, 92, 246, 0.25); color: #c4b5fd; }
+.tag-WINNER { background: rgba(16, 185, 129, 0.2); color: #34d399; }
+.tag-HOLD, .tag-UNQUOTED { background: rgba(148, 163, 184, 0.15); color: var(--text-muted); }
 
 .mcp-config-box, .mcp-play-box {
   background: var(--bg-card);

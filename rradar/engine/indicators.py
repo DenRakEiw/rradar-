@@ -4,7 +4,15 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
-from rradar.models import BilingualText, PriceZone, StrategyMode
+from rradar.models import (
+    AutoFibonacci,
+    BilingualText,
+    FibLevel,
+    LinePoint,
+    PriceZone,
+    StrategyMode,
+    TrendChannel,
+)
 
 
 def compute_indicators(df: pd.DataFrame) -> pd.DataFrame:
@@ -358,3 +366,158 @@ def detect_support_resistance(
     resistances = sorted(resistances[:6], key=lambda z: z.price)
 
     return supports, resistances
+
+
+def _fmt_ts(idx_val: object, timeframe: str) -> str | int:
+    if timeframe in ("1d", "1w"):
+        if hasattr(idx_val, "strftime"):
+            return idx_val.strftime("%Y-%m-%d")
+        return str(idx_val)[:10]
+    if hasattr(idx_val, "timestamp"):
+        return int(idx_val.timestamp())
+    return str(idx_val)
+
+
+def compute_auto_fibonacci(
+    df: pd.DataFrame,
+    strategy: StrategyMode = "swing",
+    timeframe: str = "1d",
+) -> AutoFibonacci | None:
+    """
+    Automatically detect the dominant Swing High & Swing Low impulse for the active strategy horizon
+    and compute Fibonacci Retracements (23.6%, 38.2%, 50.0%, 61.8% Golden Pocket, 78.6%) + 127.2% Extension.
+    """
+    lookback = {"swing": 95, "position": 220, "longterm": 420}.get(strategy, 120)
+    sub = df.tail(min(len(df), lookback))
+    if len(sub) < 20:
+        return None
+
+    highs = sub["High"].to_numpy(dtype=float)
+    lows = sub["Low"].to_numpy(dtype=float)
+    idx_list = list(sub.index)
+
+    hi_pos = int(np.argmax(highs))
+    lo_pos = int(np.argmin(lows))
+    swing_high = float(highs[hi_pos])
+    swing_low = float(lows[lo_pos])
+    span = swing_high - swing_low
+    if span <= 0 or swing_low <= 0:
+        return None
+
+    # If low occurred before high -> UP_IMPULSE (retracements measured downward from High toward Low)
+    # If high occurred before low -> DOWN_IMPULSE (recovery retracements measured upward from Low toward High)
+    direction = "UP_IMPULSE" if lo_pos <= hi_pos else "DOWN_IMPULSE"
+    ratios = [0.0, 0.236, 0.382, 0.500, 0.618, 0.786, 1.0, 1.272]
+    levels: list[FibLevel] = []
+
+    for r in ratios:
+        if direction == "UP_IMPULSE":
+            # 0% = Swing High, 61.8% = pullback 61.8% of the rally, 100% = Swing Low, 127.2% = upside extension above High
+            if r <= 1.0:
+                p = swing_high - r * span
+                lbl = f"Fib {r*100:.1f}%"
+            else:
+                p = swing_low + r * span
+                lbl = f"Ext {r*100:.1f}%"
+        else:
+            # Crash/Correction recovery: 0% = Swing Low, 50% = halfway back, 61.8% = Golden Pocket resistance, 100% = Swing High
+            p = swing_low + r * span
+            lbl = f"Fib {r*100:.1f}%" if r <= 1.0 else f"Ext {r*100:.1f}%"
+
+        levels.append(
+            FibLevel(
+                ratio=r,
+                label=lbl + (" (Golden)" if abs(r - 0.618) < 1e-4 else ""),
+                price=_round_zone(p),
+                is_golden_pocket=abs(r - 0.618) < 1e-4,
+            )
+        )
+
+    return AutoFibonacci(
+        direction=direction,
+        swing_low=_round_zone(swing_low),
+        swing_high=_round_zone(swing_high),
+        swing_low_time=_fmt_ts(idx_list[lo_pos], timeframe),
+        swing_high_time=_fmt_ts(idx_list[hi_pos], timeframe),
+        levels=levels,
+    )
+
+
+def detect_trend_channel(
+    df: pd.DataFrame,
+    strategy: StrategyMode = "swing",
+    timeframe: str = "1d",
+) -> TrendChannel | None:
+    """
+    Fit a Linear Regression Trend Channel (Center Line +/- 2 StdDev) over the active strategy window,
+    quantifying trend slope (%/month), trend cleanliness (R²), and current position inside the channel (0-100%).
+    """
+    window = {"swing": 65, "position": 150, "longterm": 260}.get(strategy, 80)
+    sub = df.tail(min(len(df), window))
+    m = len(sub)
+    if m < 20:
+        return None
+
+    closes = sub["Close"].to_numpy(dtype=float)
+    x = np.arange(m, dtype=float)
+    slope, intercept = np.polyfit(x, closes, 1)
+    fitted = intercept + slope * x
+    residuals = closes - fitted
+    std_dev = float(np.std(residuals))
+
+    ss_res = float(np.sum(residuals**2))
+    ss_tot = float(np.sum((closes - np.mean(closes)) ** 2))
+    r2 = round(max(0.0, min(1.0, 1.0 - (ss_res / ss_tot))) if ss_tot > 0 else 0.0, 2)
+
+    bars_per_month = {"1w": 4.33, "1d": 21.0, "4h": 42.0, "1h": 130.0}.get(timeframe, 21.0)
+    mean_price = max(float(np.mean(closes)), 1e-6)
+    slope_pct_month = round((slope * bars_per_month / mean_price) * 100.0, 2)
+
+    if slope_pct_month >= 1.25:
+        direction = "UPTREND"
+    elif slope_pct_month <= -1.25:
+        direction = "DOWNTREND"
+    else:
+        direction = "SIDEWAYS"
+
+    band_width = max(1.85 * std_dev, mean_price * 0.015)
+    y_start = float(fitted[0])
+    y_end = float(fitted[-1])
+
+    lower_end = y_end - band_width
+    upper_end = y_end + band_width
+    pos_pct = (
+        round(((float(closes[-1]) - lower_end) / max(upper_end - lower_end, 1e-6)) * 100.0, 1)
+    )
+    pos_pct = max(0.0, min(100.0, pos_pct))
+
+    t_start = _fmt_ts(sub.index[0], timeframe)
+    t_end = _fmt_ts(sub.index[-1], timeframe)
+
+    dir_de = {"UPTREND": "Aufwärtstrend-Kanal", "DOWNTREND": "Abwärtstrend-Kanal", "SIDEWAYS": "Seitwärts-Kanal"}[direction]
+    dir_en = {"UPTREND": "Uptrend Channel", "DOWNTREND": "Downtrend Channel", "SIDEWAYS": "Sideways Channel"}[direction]
+
+    summary = BilingualText(
+        en=f"{dir_en} ({slope_pct_month:+.1f}%/mo · R² {int(r2*100)}% · Pos {pos_pct:.0f}%)",
+        de=f"{dir_de} ({slope_pct_month:+.1f} %/Mo. · R² {int(r2*100)} % · Kanal-Pos. {pos_pct:.0f} %)",
+    )
+
+    return TrendChannel(
+        direction=direction,
+        slope_pct_per_month=slope_pct_month,
+        r_squared=r2,
+        channel_position_pct=pos_pct,
+        summary=summary,
+        center_line=[
+            LinePoint(time=t_start, value=_round_zone(y_start)),
+            LinePoint(time=t_end, value=_round_zone(y_end)),
+        ],
+        upper_line=[
+            LinePoint(time=t_start, value=_round_zone(y_start + band_width)),
+            LinePoint(time=t_end, value=_round_zone(upper_end)),
+        ],
+        lower_line=[
+            LinePoint(time=t_start, value=_round_zone(y_start - band_width)),
+            LinePoint(time=t_end, value=_round_zone(lower_end)),
+        ],
+    )

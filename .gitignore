@@ -9,12 +9,17 @@ venv/
 ENV/
 env/
 
-# Secrets & local user configs (NEVER commit!)
+# Secrets & local user data / portfolio DBs (NEVER commit!)
 .env
 .env.*
 !.env.example
 *.local.json
 user_settings.json
+data/
+*.sqlite
+*.sqlite3
+*.db
+*.csv
 
 # Caches & test artifacts
 .pytest_cache/
@@ -22,8 +27,6 @@ user_settings.json
 .ruff_cache/
 .coverage
 htmlcov/
-*.sqlite
-*.db
 cache/
 
 # OS / IDE

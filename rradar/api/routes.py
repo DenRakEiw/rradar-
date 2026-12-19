@@ -15,7 +15,12 @@ from rradar.ai.guardrails import build_guardrails
 from rradar.config import SETTINGS, WATCHLIST_PRESETS
 from rradar.engine.backtester import run_walk_forward_backtest
 from rradar.engine.buy_zones import detect_potential_buy_zones
-from rradar.engine.indicators import compute_indicators, detect_support_resistance
+from rradar.engine.indicators import (
+    compute_auto_fibonacci,
+    compute_indicators,
+    detect_support_resistance,
+    detect_trend_channel,
+)
 from rradar.engine.setups import evaluate_setup
 from rradar.mcp_server import (
     MCP_RESOURCES,
@@ -29,10 +34,17 @@ from rradar.models import (
     BilingualText,
     Candle,
     CurrencyMode,
+    HoldingSnapshot,
     PaperOrderRequest,
     ScanRow,
     StrategyMode,
     TickerAnalysis,
+)
+from rradar.portfolio import (
+    clear_portfolio,
+    get_holding_for_symbol,
+    import_csv_to_sqlite,
+    list_holdings_raw,
 )
 from rradar.providers.alpaca_paper import (
     is_alpaca_configured,
@@ -187,6 +199,38 @@ def build_ticker_analysis(
         earnings_date=earnings_date,
     )
 
+    fib_data = compute_auto_fibonacci(df, strategy=strategy, timeframe=meta["timeframe"])
+    trend_ch = detect_trend_channel(df, strategy=strategy, timeframe=meta["timeframe"])
+
+    holding_snap: HoldingSnapshot | None = None
+    raw_hold = get_holding_for_symbol(meta["symbol"])
+    if raw_hold and raw_hold["shares"] > 0:
+        eur_rate = 1.0 if display_ccy == "EUR" else get_fx_rate_to_eur(display_ccy)
+        cur_p_eur = round(last_close * eur_rate, 4)
+        mkt_val = round(raw_hold["shares"] * cur_p_eur, 2)
+        pnl_e = round(mkt_val - raw_hold["invested_eur"], 2)
+        pnl_p = round((pnl_e / raw_hold["invested_eur"]) * 100.0, 2) if raw_hold["invested_eur"] > 0 else 0.0
+        # Express buy_in in chart's active display currency so chart price line aligns 1:1!
+        buy_in_display = (
+            raw_hold["buy_in_eur"]
+            if display_ccy == "EUR"
+            else round(raw_hold["buy_in_eur"] / max(eur_rate, 1e-6), 4)
+        )
+        holding_snap = HoldingSnapshot(
+            isin=raw_hold["isin"],
+            ticker=raw_hold["ticker"],
+            name=raw_hold["name"],
+            asset_class=raw_hold["asset_class"],
+            shares=raw_hold["shares"],
+            buy_in_eur=round(buy_in_display, 3 if buy_in_display < 10 else 2),
+            invested_eur=raw_hold["invested_eur"],
+            current_price_eur=round(cur_p_eur, 2),
+            market_value_eur=mkt_val,
+            pnl_eur=pnl_e,
+            pnl_pct=pnl_p,
+            dividends_eur=raw_hold.get("dividends_eur", 0.0),
+        )
+
     candles: list[Candle] = []
     if max_candles > 0:
         candle_count = (
@@ -234,6 +278,9 @@ def build_ticker_analysis(
         buy_zones=buy_zones,
         supports=supports,
         resistances=resistances,
+        fibonacci=fib_data,
+        trend_channel=trend_ch,
+        holding=holding_snap,
         guardrails=guardrails,
         earnings_date=earnings_date,
         days_to_earnings=days_to_earnings,
@@ -540,6 +587,112 @@ def api_paper_order(req: PaperOrderRequest) -> dict[str, Any]:
         return {"status": "submitted", "order": order}
     except RuntimeError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+# =============================================================================
+# LOCAL SQLITE PORTFOLIO ENDPOINTS (100% gitignored local DB)
+# =============================================================================
+
+@app.get("/api/portfolio")
+def api_get_portfolio() -> dict[str, Any]:
+    raw_list = list_holdings_raw()
+    if not raw_list:
+        return {
+            "count": 0,
+            "total_invested_eur": 0.0,
+            "total_market_value_eur": 0.0,
+            "total_pnl_eur": 0.0,
+            "total_pnl_pct": 0.0,
+            "loss_harvest_pot_eur": 0.0,
+            "total_dividends_eur": 0.0,
+            "holdings": [],
+        }
+
+    def _enrich(h: dict[str, Any]) -> HoldingSnapshot:
+        cur_p_eur = 0.0
+        if h["isin"] != "KY30744W1070":  # Skip known dead/non-tradable Farfetch
+            try:
+                df_h, meta_h = fetch_ohlcv(h["ticker"], timeframe="1d", period_override="1mo")
+                last_c = float(df_h["Close"].iloc[-1])
+                fx = get_fx_rate_to_eur(meta_h["currency"])
+                cur_p_eur = round(last_c * fx, 4)
+            except Exception:
+                cur_p_eur = 0.0
+
+        mkt_val = round(h["shares"] * cur_p_eur, 2)
+        pnl_e = round(mkt_val - h["invested_eur"], 2) if cur_p_eur > 0 or h["isin"] == "KY30744W1070" else 0.0
+        pnl_p = round((pnl_e / h["invested_eur"]) * 100.0, 2) if h["invested_eur"] > 0 else 0.0
+
+        badge = "HOLD"
+        if h["isin"] == "KY30744W1070" or (cur_p_eur == 0 and h["invested_eur"] > 0):
+            badge = "UNQUOTED"
+        elif pnl_e <= -35.0:
+            badge = "LOSS_HARVEST"
+        elif abs(pnl_e) < 60.0 and mkt_val < 1500.0:
+            badge = "CLEANUP_0"
+        elif pnl_p >= 30.0:
+            badge = "WINNER"
+
+        return HoldingSnapshot(
+            isin=h["isin"],
+            ticker=h["ticker"],
+            name=h["name"],
+            asset_class=h["asset_class"],
+            shares=round(h["shares"], 4),
+            buy_in_eur=round(h["buy_in_eur"], 2),
+            invested_eur=round(h["invested_eur"], 2),
+            current_price_eur=round(cur_p_eur, 2),
+            market_value_eur=mkt_val,
+            pnl_eur=pnl_e,
+            pnl_pct=pnl_p,
+            dividends_eur=round(h.get("dividends_eur", 0.0), 2),
+            signal_badge=badge,
+        )
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        enriched = list(pool.map(_enrich, raw_list))
+
+    tot_mkt = round(sum(x.market_value_eur for x in enriched), 2)
+    tot_inv = round(sum(x.invested_eur for x in enriched), 2)
+    for x in enriched:
+        x.weight_pct = round((x.market_value_eur / tot_mkt) * 100.0, 2) if tot_mkt > 0 else 0.0
+        if x.weight_pct >= 12.0:
+            x.signal_badge = "CLUSTER_RISK"
+
+    enriched.sort(key=lambda x: x.market_value_eur, reverse=True)
+    tot_pnl = round(tot_mkt - tot_inv, 2)
+    tot_pnl_pct = round((tot_pnl / tot_inv) * 100.0, 2) if tot_inv > 0 else 0.0
+    loss_pot = round(sum(x.pnl_eur for x in enriched if x.pnl_eur < 0 and x.asset_class == "STOCK"), 2)
+    tot_div = round(sum(x.dividends_eur for x in enriched), 2)
+
+    return {
+        "count": len(enriched),
+        "total_invested_eur": tot_inv,
+        "total_market_value_eur": tot_mkt,
+        "total_pnl_eur": tot_pnl,
+        "total_pnl_pct": tot_pnl_pct,
+        "loss_harvest_pot_eur": loss_pot,
+        "total_dividends_eur": tot_div,
+        "holdings": [x.model_dump() for x in enriched],
+    }
+
+
+@app.post("/api/portfolio/import")
+def api_import_portfolio(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    csv_text = str(body.get("csv_text") or "")
+    if not csv_text.strip():
+        raise HTTPException(status_code=400, detail="Empty CSV content.")
+    try:
+        res = import_csv_to_sqlite(csv_text)
+        return {"ok": True, **res}
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.delete("/api/portfolio")
+def api_clear_portfolio() -> dict[str, Any]:
+    clear_portfolio()
+    return {"ok": True}
 
 
 app.mount("/static", StaticFiles(directory=str(WEB_DIR)), name="static")

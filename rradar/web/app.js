@@ -1,8 +1,8 @@
-/* rradar v0.4 Frontend — EUR Trade-Republic Switch + MCP Hub + Potential Buy Zones + OpenRouter */
+/* rradar v0.5 Frontend — Portfolio SQLite + Auto-Fibs + Regression Trend Channel + % Ruler + EUR + MCP */
 
 const I18N = {
   en: {
-    subtitle: "Buy-Zone, CRV & MCP Radar",
+    subtitle: "Buy-Zone, CRV & Chart Radar",
     stratSwing: "Swing (Short)",
     stratPosition: "Position (Medium)",
     stratLongterm: "Investor (Long-Term)",
@@ -12,12 +12,25 @@ const I18N = {
     presetLabel: "Preset Universe",
     customTickersLabel: "Tickers (e.g. NVDA, SYM, 9880.HK, HOT.DE)",
     loadingScan: "Scanning potential buy zones...",
-    srZones: "Strong S/R Lines",
+    srZones: "S/R",
+    trendToggle: "Trend",
+    measureBtn: "Measure %",
+    tabPortfolio: "Portfolio & Buy-Ins (SQLite)",
     tabRiskAi: "AI Buy-Zone Check (OpenRouter)",
     tabSRMatrix: "Support & Resistance Matrix",
     tabBacktest: "Walk-Forward Backtest",
-    tabMcp: "MCP Server & Agent Tools",
+    tabMcp: "MCP Server",
     tabNews: "News",
+    importCsvBtn: "Import TR / PP CSV",
+    scanPfBtn: "Send Top Holdings to Radar",
+    pfColAsset: "Asset",
+    pfColShares: "Shares",
+    pfColBuyIn: "FIFO Buy-In",
+    pfColPrice: "Live (€)",
+    pfColValue: "Value (€)",
+    pfColPnl: "P&L (€ / %)",
+    pfColWeight: "Weight",
+    pfColStatus: "Tax / Risk Tag",
     mcpServerTitle: "rradar MCP Server (Claude / Antigravity / Cursor)",
     copyMcpBtn: "Copy JSON Config",
     mcpDesc: "Connect any MCP-compatible AI agent via HTTP (POST /mcp) or Stdio (python -m rradar.mcp_server):",
@@ -60,12 +73,13 @@ const I18N = {
     lblMaxLoss: "Max Loss at Stop",
     lblTargetGain: "Reward at Target 2",
     btnPaperOrder: "Send Zone Bracket Order to Alpaca Paper",
-    disclaimer: "Open-source quantitative research tool — not financial advice. Always verify spreads & earnings dates.",
+    disclaimer: "Open-source quantitative research tool — not financial advice. Local SQLite portfolio is gitignored.",
     lineTarget2: "TARGET 2",
     lineTarget1: "TARGET 1",
     lineZoneEntry: "BUY ZONE ENTRY",
     lineZoneLow: "BUY ZONE LOW",
     lineStop: "STOP-LOSS",
+    lineBuyIn: "MY BUY-IN",
     btTrades: "Trades",
     btWinRate: "Win Rate",
     btPF: "Profit Factor",
@@ -80,9 +94,10 @@ const I18N = {
     inZoneBadge: "LIVE IN ZONE",
     nearZoneBadge: "NEAR ZONE",
     limitZoneBadge: "LIMIT ZONE",
+    barsWord: "bars",
   },
   de: {
-    subtitle: "Kaufzonen-, CRV- & MCP-Radar",
+    subtitle: "Kaufzonen-, CRV- & Chart-Radar",
     stratSwing: "Swing (Kurzfristig)",
     stratPosition: "Position (Mittelfristig)",
     stratLongterm: "Investor (Langfristig)",
@@ -92,12 +107,25 @@ const I18N = {
     presetLabel: "Preset-Auswahl",
     customTickersLabel: "Ticker (z. B. NVDA, SYM, 9880.HK, HOT.DE)",
     loadingScan: "Scanne potentielle Kaufzonen...",
-    srZones: "Starke S/R-Linien",
+    srZones: "S/R",
+    trendToggle: "Trendkanal",
+    measureBtn: "Messen %",
+    tabPortfolio: "Mein Depot & Buy-Ins (SQLite)",
     tabRiskAi: "AI-Kaufzonen-Check (OpenRouter)",
     tabSRMatrix: "Starke Unterstützungen & Widerstände",
     tabBacktest: "Walk-Forward-Backtest",
-    tabMcp: "MCP-Server & Agent-Tools",
+    tabMcp: "MCP-Server",
     tabNews: "News",
+    importCsvBtn: "TR / PP CSV importieren",
+    scanPfBtn: "Top-Depotwerte in Radar laden",
+    pfColAsset: "Wertpapier",
+    pfColShares: "Stück",
+    pfColBuyIn: "FIFO Buy-In",
+    pfColPrice: "Aktuell (€)",
+    pfColValue: "Wert (€)",
+    pfColPnl: "G/V (€ / %)",
+    pfColWeight: "Gewicht",
+    pfColStatus: "Steuer / Risiko",
     mcpServerTitle: "rradar MCP-Server (Claude / Antigravity / Cursor)",
     copyMcpBtn: "JSON-Config kopieren",
     mcpDesc: "Jeden MCP-fähigen KI-Agenten per HTTP (POST /mcp) oder Stdio (python -m rradar.mcp_server) verbinden:",
@@ -140,12 +168,13 @@ const I18N = {
     lblMaxLoss: "Max. Verlust am Stop",
     lblTargetGain: "Gewinn bei Ziel 2",
     btnPaperOrder: "Zonen-Bracket-Order an Alpaca Paper senden",
-    disclaimer: "Open-Source-Analysewerkzeug — keine Anlageberatung. Spreads, Handelszeiten & Quartalszahlen stets prüfen.",
+    disclaimer: "Open-Source-Analysewerkzeug — keine Anlageberatung. Lokale SQLite-Datenbank ist per .gitignore geschützt.",
     lineTarget2: "ZIEL 2",
     lineTarget1: "ZIEL 1",
     lineZoneEntry: "KAUFZONE LIMIT",
     lineZoneLow: "KAUFZONE UNTEN",
     lineStop: "STOP-LOSS",
+    lineBuyIn: "MEIN BUY-IN",
     btTrades: "Trades",
     btWinRate: "Trefferquote",
     btPF: "Profit-Faktor",
@@ -160,6 +189,7 @@ const I18N = {
     inZoneBadge: "JETZT IN ZONE",
     nearZoneBadge: "FAST ERREICHT",
     limitZoneBadge: "LIMIT-ZONE",
+    barsWord: "Kerzen",
   },
 };
 
@@ -169,6 +199,7 @@ const state = {
   timeframe: localStorage.getItem("rradar_tf") || "1d",
   currencyMode: localStorage.getItem("rradar_ccy") || "EUR",
   presets: {},
+  portfolio: null,
   orModels: [],
   mcpInfo: null,
   orEnvEnabled: false,
@@ -180,6 +211,9 @@ const state = {
   activeAnalysis: null,
   activeAiResult: null,
   activeBacktest: null,
+  measureMode: false,
+  rulerAnchor: null,
+  rulerLocked: false,
   accountSize: parseFloat(localStorage.getItem("rradar_account") || "10000"),
   riskPct: parseFloat(localStorage.getItem("rradar_risk_pct") || "1.0"),
   maxPosPct: parseFloat(localStorage.getItem("rradar_max_pos_pct") || "20"),
@@ -192,6 +226,9 @@ let volumeSeries = null;
 let ema20Series = null;
 let ema50Series = null;
 let ema200Series = null;
+let trendCenterSeries = null;
+let trendUpperSeries = null;
+let trendLowerSeries = null;
 let priceLines = [];
 
 let btChart = null;
@@ -217,12 +254,7 @@ function fmtPrice(v, cur = "") {
 
 function tierLabel(tier) {
   if (state.lang === "de") {
-    return {
-      FORTRESS: "FESTUNG",
-      STRONG: "STARK",
-      MODERATE: "MODERAT",
-      DYNAMIC_EMA: "EMA-TREND",
-    }[tier] || tier;
+    return { FORTRESS: "FESTUNG", STRONG: "STARK", MODERATE: "MODERAT", DYNAMIC_EMA: "EMA-TREND" }[tier] || tier;
   }
   return tier;
 }
@@ -260,13 +292,8 @@ function populateModelDropdown(models) {
   state.orModels = models;
   const sel = document.getElementById("orModelSelect");
   sel.innerHTML = "";
-
   const groups = { Google: [], Anthropic: [], OpenAI: [], Other: [] };
-  models.forEach((m) => {
-    const g = groups[m.provider] || groups.Other;
-    g.push(m);
-  });
-
+  models.forEach((m) => (groups[m.provider] || groups.Other).push(m));
   Object.entries(groups).forEach(([prov, list]) => {
     if (!list.length) return;
     const og = document.createElement("optgroup");
@@ -279,7 +306,6 @@ function populateModelDropdown(models) {
     });
     sel.appendChild(og);
   });
-
   if (models.some((m) => m.id === state.orModel)) {
     sel.value = state.orModel;
   } else if (models.length) {
@@ -303,45 +329,66 @@ function updateMcpDefaultArgs() {
   if (inp) inp.value = JSON.stringify(sample);
 }
 
-function applyTranslations() {
-  document.documentElement.lang = state.lang;
-  document.querySelectorAll("[data-i18n]").forEach((el) => {
-    const key = el.getAttribute("data-i18n");
-    if (key) el.textContent = t(key);
-  });
-  if (state.orEnvEnabled) {
-    document.getElementById("lblOrKey").textContent = t("lblOrKeyEnv");
-  }
+/* ============================================================================
+   INTERACTIVE % & BARS MEASUREMENT RULER
+   ============================================================================ */
+function clearRuler() {
+  state.rulerAnchor = null;
+  state.rulerLocked = false;
+  document.getElementById("rulerSvg").classList.add("hidden");
+  document.getElementById("rulerLabel").classList.add("hidden");
+}
 
-  document.querySelectorAll(".lang-btn").forEach((btn) => {
-    btn.classList.toggle("active", btn.dataset.lang === state.lang);
-  });
-  document.querySelectorAll(".strat-btn").forEach((btn) => {
-    btn.classList.toggle("active", btn.dataset.strat === state.strategy);
-  });
-  document.querySelectorAll(".tf-btn").forEach((btn) => {
-    btn.classList.toggle("active", btn.dataset.tf === state.timeframe);
-  });
-  document.querySelectorAll(".ccy-btn").forEach((btn) => {
-    btn.classList.toggle("active", btn.dataset.ccy === state.currencyMode);
-  });
+function updateRulerOverlay(ptB) {
+  const ptA = state.rulerAnchor;
+  if (!ptA || !ptB || !state.activeAnalysis) return;
 
-  const sel = document.getElementById("presetSelect");
-  Array.from(sel.options).forEach((opt) => {
-    const p = state.presets[opt.value];
-    if (p) opt.textContent = bi(p.label);
-  });
+  const svg = document.getElementById("rulerSvg");
+  const rect = document.getElementById("rulerRect");
+  const line = document.getElementById("rulerLine");
+  const lbl = document.getElementById("rulerLabel");
 
-  renderScanList();
-  if (state.activeAnalysis) {
-    renderTickerDetails(state.activeAnalysis, false);
-  }
-  if (state.activeAiResult) {
-    renderAiResult(state.activeAiResult);
-  }
-  if (state.activeBacktest) {
-    renderBacktestStats(state.activeBacktest);
-  }
+  const x = Math.min(ptA.x, ptB.x);
+  const y = Math.min(ptA.y, ptB.y);
+  const w = Math.max(Math.abs(ptB.x - ptA.x), 2);
+  const h = Math.max(Math.abs(ptB.y - ptA.y), 2);
+
+  const deltaPrice = ptB.price - ptA.price;
+  const pct = ptA.price > 0 ? (deltaPrice / ptA.price) * 100.0 : 0.0;
+  const isUp = pct >= 0;
+  const strokeCol = isUp ? "#10b981" : "#ef4444";
+  const fillCol = isUp ? "rgba(16, 185, 129, 0.16)" : "rgba(239, 68, 68, 0.16)";
+
+  rect.setAttribute("x", x);
+  rect.setAttribute("y", y);
+  rect.setAttribute("width", w);
+  rect.setAttribute("height", h);
+  rect.setAttribute("fill", fillCol);
+  rect.setAttribute("stroke", strokeCol);
+  rect.setAttribute("stroke-dasharray", "4 3");
+
+  line.setAttribute("x1", ptA.x);
+  line.setAttribute("y1", ptA.y);
+  line.setAttribute("x2", ptB.x);
+  line.setAttribute("y2", ptB.y);
+  line.setAttribute("stroke", strokeCol);
+  line.setAttribute("stroke-width", "2");
+
+  const barsDiff = Math.abs(Math.round((ptB.logical ?? 0) - (ptA.logical ?? 0)));
+  const curSym = state.activeAnalysis.currency === "EUR" ? "€" : state.activeAnalysis.currency;
+  const sign = isUp ? "+" : "";
+
+  lbl.style.borderColor = strokeCol;
+  lbl.innerHTML = `<span style="color:${strokeCol};font-size:13.5px;">${sign}${pct.toFixed(2)}%</span> &nbsp;(${sign}${deltaPrice.toFixed(2)} ${curSym} · ${barsDiff} ${t("barsWord")})`;
+
+  const stage = document.getElementById("chartStage");
+  const leftPos = Math.min(Math.max(ptB.x + 12, 10), stage.clientWidth - 230);
+  const topPos = Math.min(Math.max(ptB.y - 34, 8), stage.clientHeight - 36);
+  lbl.style.left = `${leftPos}px`;
+  lbl.style.top = `${topPos}px`;
+
+  svg.classList.remove("hidden");
+  lbl.classList.remove("hidden");
 }
 
 function initCharts() {
@@ -362,18 +409,83 @@ function initCharts() {
     wickDownColor: "#ef4444",
   });
 
-  volumeSeries = mainChart.addHistogramSeries({
-    priceFormat: { type: "volume" },
-    priceScaleId: "",
-  });
+  volumeSeries = mainChart.addHistogramSeries({ priceFormat: { type: "volume" }, priceScaleId: "" });
   volumeSeries.priceScale().applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } });
 
-  ema20Series = mainChart.addLineSeries({ color: "#38bdf8", lineWidth: 1, priceLineVisible: false });
-  ema50Series = mainChart.addLineSeries({ color: "#f59e0b", lineWidth: 1, priceLineVisible: false });
-  ema200Series = mainChart.addLineSeries({ color: "#a855f7", lineWidth: 2, priceLineVisible: false });
+  ema20Series = mainChart.addLineSeries({ color: "#38bdf8", lineWidth: 1, priceLineVisible: false, crosshairMarkerVisible: false });
+  ema50Series = mainChart.addLineSeries({ color: "#f59e0b", lineWidth: 1, priceLineVisible: false, crosshairMarkerVisible: false });
+  ema200Series = mainChart.addLineSeries({ color: "#a855f7", lineWidth: 2, priceLineVisible: false, crosshairMarkerVisible: false });
+
+  // Regression Trend Channel Series
+  trendCenterSeries = mainChart.addLineSeries({
+    color: "rgba(56, 189, 248, 0.85)",
+    lineWidth: 2,
+    lineStyle: LightweightCharts.LineStyle.Dashed,
+    priceLineVisible: false,
+    lastValueVisible: false,
+    crosshairMarkerVisible: false,
+  });
+  trendUpperSeries = mainChart.addLineSeries({
+    color: "rgba(248, 113, 113, 0.55)",
+    lineWidth: 1,
+    lineStyle: LightweightCharts.LineStyle.Dotted,
+    priceLineVisible: false,
+    lastValueVisible: false,
+    crosshairMarkerVisible: false,
+  });
+  trendLowerSeries = mainChart.addLineSeries({
+    color: "rgba(52, 211, 153, 0.55)",
+    lineWidth: 1,
+    lineStyle: LightweightCharts.LineStyle.Dotted,
+    priceLineVisible: false,
+    lastValueVisible: false,
+    crosshairMarkerVisible: false,
+  });
+
+  // Interactive % Ruler events
+  mainChart.subscribeClick((param) => {
+    if (!param.point) return;
+    const shiftHeld = window._lastShiftKey === true;
+    if (!state.measureMode && !shiftHeld) {
+      if (state.rulerLocked) clearRuler();
+      return;
+    }
+    const price = candleSeries.coordinateToPrice(param.point.y);
+    if (price === null) return;
+    const pt = { x: param.point.x, y: param.point.y, price, logical: param.logical };
+
+    if (!state.rulerAnchor || state.rulerLocked) {
+      state.rulerAnchor = pt;
+      state.rulerLocked = false;
+      updateRulerOverlay(pt);
+    } else {
+      updateRulerOverlay(pt);
+      state.rulerLocked = true;
+    }
+  });
+
+  mainChart.subscribeCrosshairMove((param) => {
+    if (!state.rulerAnchor || state.rulerLocked || !param.point) return;
+    const price = candleSeries.coordinateToPrice(param.point.y);
+    if (price === null) return;
+    updateRulerOverlay({ x: param.point.x, y: param.point.y, price, logical: param.logical });
+  });
+
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "Shift") window._lastShiftKey = true;
+    if (e.key === "Escape") {
+      clearRuler();
+      state.measureMode = false;
+      document.getElementById("btnMeasure").classList.remove("active");
+    }
+  });
+  window.addEventListener("keyup", (e) => {
+    if (e.key === "Shift") window._lastShiftKey = false;
+  });
 
   new ResizeObserver(() => {
     mainChart.applyOptions({ width: container.clientWidth, height: container.clientHeight });
+    clearRuler();
   }).observe(container);
 }
 
@@ -387,7 +499,25 @@ function drawChartOverlays(analysis) {
   const plan = getSelectedZonePlan(analysis);
   if (!plan) return;
   const showZones = document.getElementById("chkZones").checked;
+  const showFib = document.getElementById("chkFib").checked;
 
+  // 1. Personal FIFO Buy-In Line (if in local SQLite portfolio!)
+  if (analysis.holding && analysis.holding.buy_in_eur > 0) {
+    const h = analysis.holding;
+    const pSign = h.pnl_pct >= 0 ? "+" : "";
+    priceLines.push(
+      candleSeries.createPriceLine({
+        price: h.buy_in_eur,
+        color: "#eab308",
+        lineWidth: 2,
+        lineStyle: LightweightCharts.LineStyle.Solid,
+        axisLabelVisible: true,
+        title: `${t("lineBuyIn")} (${pSign}${h.pnl_pct.toFixed(1)}%)`,
+      })
+    );
+  }
+
+  // 2. Target 2, Target 1, Buy Zone Entry/Low, Stop-Loss
   priceLines.push(
     candleSeries.createPriceLine({
       price: plan.target_2,
@@ -398,7 +528,6 @@ function drawChartOverlays(analysis) {
       title: `${t("lineTarget2")} (${plan.rr_ratio}R)`,
     })
   );
-
   priceLines.push(
     candleSeries.createPriceLine({
       price: plan.target_1,
@@ -409,7 +538,6 @@ function drawChartOverlays(analysis) {
       title: t("lineTarget1"),
     })
   );
-
   priceLines.push(
     candleSeries.createPriceLine({
       price: plan.entry_price,
@@ -432,7 +560,6 @@ function drawChartOverlays(analysis) {
       })
     );
   }
-
   priceLines.push(
     candleSeries.createPriceLine({
       price: plan.stop_loss,
@@ -444,6 +571,7 @@ function drawChartOverlays(analysis) {
     })
   );
 
+  // 3. Strong S/R Lines
   if (showZones) {
     analysis.supports.slice(0, 3).forEach((s) => {
       const isFortress = s.tier === "FORTRESS";
@@ -474,31 +602,103 @@ function drawChartOverlays(analysis) {
       );
     });
   }
+
+  // 4. Auto-Fibonacci Retracement Levels
+  if (showFib && analysis.fibonacci && analysis.fibonacci.levels) {
+    analysis.fibonacci.levels.forEach((fl) => {
+      if (fl.ratio === 0.0 || fl.ratio === 1.0) return;
+      priceLines.push(
+        candleSeries.createPriceLine({
+          price: fl.price,
+          color: fl.is_golden_pocket ? "#facc15" : "rgba(192, 132, 252, 0.65)",
+          lineWidth: fl.is_golden_pocket ? 2 : 1,
+          lineStyle: fl.is_golden_pocket ? LightweightCharts.LineStyle.Dashed : LightweightCharts.LineStyle.Dotted,
+          axisLabelVisible: true,
+          title: fl.label,
+        })
+      );
+    });
+  }
 }
 
+/* ============================================================================
+   PORTFOLIO (LOCAL SQLITE) FUNCTIONS
+   ============================================================================ */
+async function loadPortfolio() {
+  const res = await fetch("/api/portfolio");
+  if (!res.ok) return;
+  const pf = await res.json();
+  state.portfolio = pf;
+  renderPortfolioTable();
+}
+
+function renderPortfolioTable() {
+  const pf = state.portfolio;
+  const tbody = document.getElementById("pfTableBody");
+  const chips = document.getElementById("pfSummaryChips");
+  if (!pf || !pf.count) {
+    chips.innerHTML = `<span class="muted">0 positions in local SQLite — upload your TR Transaktionsexport.csv or PP CSV.</span>`;
+    tbody.innerHTML = `<tr><td colspan="8" class="muted">No local portfolio imported yet.</td></tr>`;
+    return;
+  }
+
+  const pnlCls = pf.total_pnl_eur >= 0 ? "text-success" : "text-danger";
+  const sign = pf.total_pnl_eur >= 0 ? "+" : "";
+  chips.innerHTML = `
+    <span class="metric-chip">Pos: <strong>${pf.count}</strong></span>
+    <span class="metric-chip">Wert: <strong>${pf.total_market_value_eur.toFixed(2)} €</strong></span>
+    <span class="metric-chip">Invest: <strong>${pf.total_invested_eur.toFixed(2)} €</strong></span>
+    <span class="metric-chip">G/V: <strong class="${pnlCls}">${sign}${pf.total_pnl_eur.toFixed(2)} € (${sign}${pf.total_pnl_pct.toFixed(1)}%)</strong></span>
+    <span class="metric-chip" title="Unrealized losses available for German stock loss pot">Verlust-Ernte (Rot): <strong class="text-danger">${pf.loss_harvest_pot_eur.toFixed(2)} €</strong></span>
+    <span class="metric-chip">Dividenden: <strong class="text-success">+${pf.total_dividends_eur.toFixed(2)} €</strong></span>
+  `;
+
+  tbody.innerHTML = pf.holdings
+    .map((h) => {
+      const cls = h.pnl_eur >= 0 ? "text-success" : "text-danger";
+      const s = h.pnl_eur >= 0 ? "+" : "";
+      return `
+        <tr class="pf-row-click" data-sym="${h.ticker}">
+          <td><strong>${h.name}</strong> <span class="muted">(${h.ticker})</span></td>
+          <td>${h.shares}</td>
+          <td>${h.buy_in_eur.toFixed(2)} €</td>
+          <td>${h.current_price_eur > 0 ? h.current_price_eur.toFixed(2) + " €" : "--"}</td>
+          <td><strong>${h.market_value_eur.toFixed(2)} €</strong></td>
+          <td class="${cls}"><strong>${s}${h.pnl_eur.toFixed(2)} €</strong> (${s}${h.pnl_pct.toFixed(1)}%)</td>
+          <td>${h.weight_pct.toFixed(1)}%</td>
+          <td><span class="pf-tag tag-${h.signal_badge}">${h.signal_badge}</span></td>
+        </tr>
+      `;
+    })
+    .join("");
+
+  tbody.querySelectorAll(".pf-row-click").forEach((tr) => {
+    tr.addEventListener("click", () => {
+      const sym = tr.dataset.sym;
+      if (sym && sym !== "FTCHQ") loadTicker(sym);
+    });
+  });
+}
+
+/* ============================================================================
+   MAIN RENDERING & EVENTS
+   ============================================================================ */
 function renderBuyZoneCards(analysis) {
   const wrap = document.getElementById("buyZonesContainer");
   wrap.innerHTML = "";
-
   if (!analysis.buy_zones || !analysis.buy_zones.length) {
     wrap.innerHTML = `<div class="muted">No distinct support buy zones below current price.</div>`;
     return;
   }
-
   if (!analysis.buy_zones.some((z) => z.zone_id === state.selectedZoneId)) {
     state.selectedZoneId = analysis.buy_zones[0].zone_id;
   }
-
   analysis.buy_zones.forEach((z) => {
     const isSel = z.zone_id === state.selectedZoneId;
     const isAiRec = state.activeAiResult && state.activeAiResult.recommended_zone === z.zone_id;
     const card = document.createElement("div");
     card.className = `bz-card ${isSel ? "selected" : ""} ${isAiRec ? "ai-recommended" : ""}`;
-    const tagsHtml = (z.confluence_tags || [])
-      .slice(0, 3)
-      .map((tg) => `<span class="sr-tag">${bi(tg)}</span>`)
-      .join("");
-
+    const tagsHtml = (z.confluence_tags || []).slice(0, 3).map((tg) => `<span class="sr-tag">${bi(tg)}</span>`).join("");
     card.innerHTML = `
       <div class="bz-top">
         <span class="bz-title">${bi(z.label)}</span>
@@ -526,18 +726,15 @@ function renderBuyZoneCards(analysis) {
 function updateSelectedZoneNumbers(analysis) {
   const plan = getSelectedZonePlan(analysis);
   if (!plan) return;
-
   document.getElementById("scoreBadge").textContent = `${plan.quality_score || analysis.ticket.score}/100`;
   document.getElementById("valRR").textContent = `${plan.rr_ratio.toFixed(2)} : 1`;
   document.getElementById("valRR").style.color = plan.rr_ratio >= state.minRR ? "var(--green)" : "var(--amber)";
   document.getElementById("valBreakeven").textContent = `${plan.breakeven_winrate_pct.toFixed(1)}%`;
-
   document.getElementById("valTarget2").textContent = fmtPrice(plan.target_2, analysis.currency);
   document.getElementById("valTarget1").textContent = fmtPrice(plan.target_1, analysis.currency);
   document.getElementById("valEntry").textContent = fmtPrice(plan.entry_price, analysis.currency);
   document.getElementById("valZoneBand").textContent = `${fmtPrice(plan.zone_low)} – ${fmtPrice(plan.zone_high, analysis.currency)}`;
   document.getElementById("valStop").textContent = fmtPrice(plan.stop_loss, analysis.currency);
-
   recalculateClientPositionSize();
 }
 
@@ -546,34 +743,22 @@ function recalculateClientPositionSize() {
   const a = state.activeAnalysis;
   const plan = getSelectedZonePlan(a);
   if (!plan) return;
-
   const entry = plan.entry_price;
   const riskPerShare = Math.max(entry - plan.stop_loss, 0.001);
   const rewardPerShare = Math.max(plan.target_2 - entry, 0);
-
   const maxRiskCash = state.accountSize * (state.riskPct / 100.0);
   const maxPosCash = state.accountSize * (state.maxPosPct / 100.0);
-
-  const sharesByRisk = Math.floor(maxRiskCash / riskPerShare);
-  const sharesByCap = entry > 0 ? Math.floor(maxPosCash / entry) : 0;
-  const shares = Math.max(0, Math.min(sharesByRisk, sharesByCap));
-
+  const shares = Math.max(0, Math.min(Math.floor(maxRiskCash / riskPerShare), entry > 0 ? Math.floor(maxPosCash / entry) : 0));
   const posVal = shares * entry;
   const posPct = state.accountSize > 0 ? (posVal / state.accountSize) * 100 : 0;
-  const riskAmt = shares * riskPerShare;
-  const rewardAmt = shares * rewardPerShare;
-
   const curSym = a.currency === "EUR" ? "€" : a.currency;
   document.getElementById("valShares").textContent = `${shares} Stk.`;
   document.getElementById("valPosValue").textContent = `${posVal.toFixed(2)} ${curSym} (${posPct.toFixed(1)}%)`;
-  document.getElementById("valRiskAmt").textContent = `-${riskAmt.toFixed(2)} ${curSym}`;
-  document.getElementById("valRewardAmt").textContent = `+${rewardAmt.toFixed(2)} ${curSym}`;
+  document.getElementById("valRiskAmt").textContent = `-${(shares * riskPerShare).toFixed(2)} ${curSym}`;
+  document.getElementById("valRewardAmt").textContent = `+${(shares * rewardPerShare).toFixed(2)} ${curSym}`;
 }
 
 function renderSRMatrix(analysis) {
-  const supWrap = document.getElementById("supportsMatrix");
-  const resWrap = document.getElementById("resistancesMatrix");
-
   const renderZoneCard = (z, kind) => {
     const tagsHtml = (z.tags || []).map((tg) => `<span class="sr-tag">${bi(tg)}</span>`).join("");
     const distSign = z.distance_pct >= 0 ? "+" : "";
@@ -587,19 +772,14 @@ function renderSRMatrix(analysis) {
           </div>
           <span class="tier-badge ${tierCls}">${tierLabel(z.tier)} · ${z.strength_score}/100</span>
         </div>
-        <div class="sr-bar-track">
-          <div class="sr-bar-fill ${kind}" style="width: ${z.strength_score}%;"></div>
-        </div>
+        <div class="sr-bar-track"><div class="sr-bar-fill ${kind}" style="width: ${z.strength_score}%;"></div></div>
         <div class="sr-tags">${tagsHtml}</div>
-      </div>
-    `;
+      </div>`;
   };
-
-  supWrap.innerHTML = analysis.supports.length
+  document.getElementById("supportsMatrix").innerHTML = analysis.supports.length
     ? analysis.supports.slice(0, 4).map((s) => renderZoneCard(s, "support")).join("")
     : `<p class="muted">${t("noSupports")}</p>`;
-
-  resWrap.innerHTML = analysis.resistances.length
+  document.getElementById("resistancesMatrix").innerHTML = analysis.resistances.length
     ? analysis.resistances.slice(0, 4).map((r) => renderZoneCard(r, "resistance")).join("")
     : `<p class="muted">${t("noResistances")}</p>`;
 }
@@ -616,7 +796,6 @@ function renderScanList() {
     card.className = `scan-card ${row.symbol === state.selectedSymbol ? "active" : ""}`;
     const chgColor = row.change_pct >= 0 ? "text-success" : "text-danger";
     const chgSign = row.change_pct >= 0 ? "+" : "";
-
     const zStatus = row.best_zone_status;
     const badgeCls = zStatus === "IN_ZONE" ? "rr-inzone" : (zStatus === "APPROACHING" ? "rr-near" : "rr-wait");
     const zoneRr = row.best_zone_rr || row.rr_ratio;
@@ -624,7 +803,6 @@ function renderScanList() {
       row.best_zone_low && row.best_zone_high
         ? `KZ 1: ${fmtPrice(row.best_zone_low)}–${fmtPrice(row.best_zone_high, row.currency)}`
         : `Entry: ${fmtPrice(row.entry, row.currency)}`;
-
     card.innerHTML = `
       <div class="scan-top">
         <span class="scan-sym">${row.symbol}</span>
@@ -641,8 +819,7 @@ function renderScanList() {
       <div class="scan-bot">
         <span>Score ${row.best_zone_score || row.score}/100</span>
         <span>RSI ${row.rsi14.toFixed(0)}</span>
-      </div>
-    `;
+      </div>`;
     card.addEventListener("click", () => loadTicker(row.symbol));
     wrap.appendChild(card);
   });
@@ -650,6 +827,7 @@ function renderScanList() {
 
 function renderTickerDetails(a, updateChartData = true) {
   state.activeAnalysis = a;
+  clearRuler();
   const tk = a.ticket;
 
   document.getElementById("activeSymbol").textContent = `${a.symbol} · ${a.exchange}`;
@@ -658,6 +836,14 @@ function renderTickerDetails(a, updateChartData = true) {
   const regEl = document.getElementById("activeRegime");
   regEl.textContent = a.trend_regime;
   regEl.className = `badge badge-${a.trend_regime}`;
+
+  const trendBadge = document.getElementById("activeTrendBadge");
+  if (a.trend_channel) {
+    trendBadge.classList.remove("hidden");
+    trendBadge.textContent = bi(a.trend_channel.summary);
+  } else {
+    trendBadge.classList.add("hidden");
+  }
 
   document.getElementById("activeHorizonBadge").textContent = bi(tk.holding_horizon);
 
@@ -668,6 +854,15 @@ function renderTickerDetails(a, updateChartData = true) {
     fxBadge.textContent = `TR-EUR (1€ = ${inv} ${a.native_currency})`;
   } else {
     fxBadge.classList.add("hidden");
+  }
+
+  const holdChip = document.getElementById("activeHoldingChip");
+  if (a.holding) {
+    holdChip.classList.remove("hidden");
+    const ps = a.holding.pnl_eur >= 0 ? "+" : "";
+    holdChip.innerHTML = `Depot: <strong>${a.holding.shares} Stk. @ ${fmtPrice(a.holding.buy_in_eur, a.currency)} (${ps}${a.holding.pnl_eur.toFixed(0)} € / ${ps}${a.holding.pnl_pct.toFixed(1)}%)</strong>`;
+  } else {
+    holdChip.classList.add("hidden");
   }
 
   document.getElementById("activePrice").textContent = fmtPrice(a.last_price, a.currency);
@@ -687,36 +882,17 @@ function renderTickerDetails(a, updateChartData = true) {
   updateMcpDefaultArgs();
 
   document.getElementById("reasonsList").innerHTML = tk.reasons.map((r) => `<li>${bi(r)}</li>`).join("");
-
   document.getElementById("guardrailsList").innerHTML = a.guardrails
-    .map(
-      (g) => `
-      <div class="guard-item ${g.level}">
-        <div class="guard-title">${bi(g.title)}</div>
-        <div class="guard-detail">${bi(g.detail)}</div>
-      </div>`
-    )
+    .map((g) => `<div class="guard-item ${g.level}"><div class="guard-title">${bi(g.title)}</div><div class="guard-detail">${bi(g.detail)}</div></div>`)
     .join("");
 
   const nList = document.getElementById("newsList");
-  if (!a.headlines.length) {
-    nList.innerHTML = `<p class="muted">${t("noNews")}</p>`;
-  } else {
-    nList.innerHTML = a.headlines
-      .map(
-        (h) => `
-        <div class="news-card">
-          <a href="${h.link || "#"}" target="_blank" rel="noopener noreferrer">${h.title}</a>
-          <div class="news-meta">${h.publisher} · ${h.published_at}</div>
-        </div>`
-      )
-      .join("");
-  }
+  nList.innerHTML = !a.headlines.length
+    ? `<p class="muted">${t("noNews")}</p>`
+    : a.headlines.map((h) => `<div class="news-card"><a href="${h.link || "#"}" target="_blank" rel="noopener noreferrer">${h.title}</a><div class="news-meta">${h.publisher} · ${h.published_at}</div></div>`).join("");
 
   if (updateChartData && a.candles.length) {
-    candleSeries.setData(
-      a.candles.map((c) => ({ time: c.time, open: c.open, high: c.high, low: c.low, close: c.close }))
-    );
+    candleSeries.setData(a.candles.map((c) => ({ time: c.time, open: c.open, high: c.high, low: c.low, close: c.close })));
     volumeSeries.setData(
       a.candles.map((c) => ({
         time: c.time,
@@ -726,26 +902,56 @@ function renderTickerDetails(a, updateChartData = true) {
     );
 
     const showEma = document.getElementById("chkEma").checked;
-    ema20Series.setData(
-      showEma ? a.candles.filter((c) => c.ema20 !== null).map((c) => ({ time: c.time, value: c.ema20 })) : []
-    );
-    ema50Series.setData(
-      showEma ? a.candles.filter((c) => c.ema50 !== null).map((c) => ({ time: c.time, value: c.ema50 })) : []
-    );
-    ema200Series.setData(
-      showEma ? a.candles.filter((c) => c.ema200 !== null).map((c) => ({ time: c.time, value: c.ema200 })) : []
-    );
+    ema20Series.setData(showEma ? a.candles.filter((c) => c.ema20 !== null).map((c) => ({ time: c.time, value: c.ema20 })) : []);
+    ema50Series.setData(showEma ? a.candles.filter((c) => c.ema50 !== null).map((c) => ({ time: c.time, value: c.ema50 })) : []);
+    ema200Series.setData(showEma ? a.candles.filter((c) => c.ema200 !== null).map((c) => ({ time: c.time, value: c.ema200 })) : []);
+
+    const showTrend = document.getElementById("chkTrend").checked;
+    if (showTrend && a.trend_channel) {
+      trendCenterSeries.setData(a.trend_channel.center_line);
+      trendUpperSeries.setData(a.trend_channel.upper_line);
+      trendLowerSeries.setData(a.trend_channel.lower_line);
+    } else {
+      trendCenterSeries.setData([]);
+      trendUpperSeries.setData([]);
+      trendLowerSeries.setData([]);
+    }
+
     mainChart.timeScale().fitContent();
   }
 
   drawChartOverlays(a);
 }
 
+function applyTranslations() {
+  document.documentElement.lang = state.lang;
+  document.querySelectorAll("[data-i18n]").forEach((el) => {
+    const key = el.getAttribute("data-i18n");
+    if (key) el.textContent = t(key);
+  });
+  if (state.orEnvEnabled) document.getElementById("lblOrKey").textContent = t("lblOrKeyEnv");
+  document.querySelectorAll(".lang-btn").forEach((b) => b.classList.toggle("active", b.dataset.lang === state.lang));
+  document.querySelectorAll(".strat-btn").forEach((b) => b.classList.toggle("active", b.dataset.strat === state.strategy));
+  document.querySelectorAll(".tf-btn").forEach((b) => b.classList.toggle("active", b.dataset.tf === state.timeframe));
+  document.querySelectorAll(".ccy-btn").forEach((b) => b.classList.toggle("active", b.dataset.ccy === state.currencyMode));
+
+  const sel = document.getElementById("presetSelect");
+  Array.from(sel.options).forEach((opt) => {
+    const p = state.presets[opt.value];
+    if (p) opt.textContent = bi(p.label);
+  });
+
+  renderScanList();
+  renderPortfolioTable();
+  if (state.activeAnalysis) renderTickerDetails(state.activeAnalysis, false);
+  if (state.activeAiResult) renderAiResult(state.activeAiResult);
+  if (state.activeBacktest) renderBacktestStats(state.activeBacktest);
+}
+
 async function runWatchlistScan() {
   const symbols = document.getElementById("symbolsInput").value.trim();
   if (!symbols) return;
   localStorage.setItem("rradar_symbols", symbols);
-
   const btn = document.getElementById("btnRescan");
   btn.disabled = true;
   try {
@@ -763,11 +969,8 @@ async function runWatchlistScan() {
     const rows = await res.json();
     state.scanRows = Array.isArray(rows) ? rows : [];
     renderScanList();
-
     if (state.scanRows.length) {
-      const targetSym =
-        state.scanRows.find((r) => r.symbol === state.selectedSymbol)?.symbol ||
-        state.scanRows[0].symbol;
+      const targetSym = state.scanRows.find((r) => r.symbol === state.selectedSymbol)?.symbol || state.scanRows[0].symbol;
       await loadTicker(targetSym);
     }
   } finally {
@@ -781,7 +984,6 @@ async function loadTicker(symbol) {
   state.activeAiResult = null;
   document.getElementById("aiOutput").innerHTML = `<p class="muted">${t("aiPlaceholder")}</p>`;
   renderScanList();
-
   const params = new URLSearchParams({
     timeframe: state.timeframe,
     strategy: state.strategy,
@@ -793,8 +995,7 @@ async function loadTicker(symbol) {
   });
   const res = await fetch(`/api/ticker/${encodeURIComponent(symbol)}?${params}`);
   if (!res.ok) return;
-  const data = await res.json();
-  renderTickerDetails(data, true);
+  renderTickerDetails(await res.json(), true);
 }
 
 function renderAiResult(ai) {
@@ -804,7 +1005,6 @@ function renderAiResult(ai) {
   const zoneEvalHtml = ai.zone_evaluation
     ? `<div style="margin:6px 0;padding:6px 8px;background:#0f172a;border-radius:5px;font-size:12px;"><strong>${ai.recommended_zone}:</strong> ${bi(ai.zone_evaluation)}</div>`
     : "";
-
   document.getElementById("aiOutput").innerHTML = `
     <div style="margin-bottom:5px;">
       <span class="ai-verdict verdict-${ai.verdict}">${ai.verdict}</span>
@@ -815,9 +1015,7 @@ function renderAiResult(ai) {
     <div class="muted" style="font-weight:700;margin-top:5px;">${t("bullPoints")}:</div>
     <ul class="reason-list">${bulls}</ul>
     <div class="muted" style="font-weight:700;margin-top:5px;">${t("riskPoints")}:</div>
-    <ul class="reason-list">${risks}</ul>
-  `;
-
+    <ul class="reason-list">${risks}</ul>`;
   if (state.activeAnalysis && (ai.recommended_zone === "ZONE_1" || ai.recommended_zone === "ZONE_2")) {
     state.selectedZoneId = ai.recommended_zone;
     renderBuyZoneCards(state.activeAnalysis);
@@ -832,7 +1030,6 @@ async function runAiCheck() {
   btn.disabled = true;
   const out = document.getElementById("aiOutput");
   out.innerHTML = `<p class="muted">Running Buy-Zone evaluation (${state.orModel})...</p>`;
-
   try {
     const params = new URLSearchParams({
       timeframe: state.timeframe,
@@ -841,10 +1038,7 @@ async function runAiCheck() {
       min_rr: String(state.minRR),
       model: state.orModel,
     });
-    const headers = {};
-    if (state.orKey) {
-      headers["X-OpenRouter-Key"] = state.orKey;
-    }
+    const headers = state.orKey ? { "X-OpenRouter-Key": state.orKey } : {};
     const res = await fetch(`/api/ai/${encodeURIComponent(state.selectedSymbol)}?${params}`, { headers });
     const data = await res.json();
     if (!res.ok) {
@@ -868,20 +1062,11 @@ function renderBacktestStats(bt) {
     <span class="metric-chip">Avg R: <strong>${bt.avg_r_multiple}R</strong></span>
     <span class="metric-chip">${t("btStrat")}: <strong class="${stratCls}">${bt.strategy_return_pct}%</strong></span>
     <span class="metric-chip">${t("btBH")}: <strong class="${bhCls}">${bt.buy_hold_return_pct}%</strong></span>
-    <span class="metric-chip">${t("btDD")}: <strong class="text-danger">-${bt.max_drawdown_pct}%</strong></span>
-  `;
-
+    <span class="metric-chip">${t("btDD")}: <strong class="text-danger">-${bt.max_drawdown_pct}%</strong></span>`;
   document.getElementById("btTradesBody").innerHTML = bt.trades
     .map((tr) => {
       const cls = tr.r_multiple > 0 ? "text-success" : "text-danger";
-      return `
-        <tr>
-          <td>${tr.entry_date} (${tr.entry_price})</td>
-          <td>${tr.exit_date} (${tr.exit_price})</td>
-          <td class="${cls}"><strong>${tr.outcome}</strong></td>
-          <td class="${cls}">${tr.r_multiple}R</td>
-          <td class="${cls}">${tr.return_pct}%</td>
-        </tr>`;
+      return `<tr><td>${tr.entry_date} (${tr.entry_price})</td><td>${tr.exit_date} (${tr.exit_price})</td><td class="${cls}"><strong>${tr.outcome}</strong></td><td class="${cls}">${tr.r_multiple}R</td><td class="${cls}">${tr.return_pct}%</td></tr>`;
     })
     .join("");
 }
@@ -892,13 +1077,10 @@ async function runBacktest() {
   const btn = document.getElementById("btnRunBacktest");
   btn.disabled = true;
   try {
-    const res = await fetch(
-      `/api/backtest/${encodeURIComponent(state.selectedSymbol)}?period=${period}&strategy=${state.strategy}&currency_mode=${state.currencyMode}&min_rr=${state.minRR}&risk_pct=${state.riskPct}`
-    );
+    const res = await fetch(`/api/backtest/${encodeURIComponent(state.selectedSymbol)}?period=${period}&strategy=${state.strategy}&currency_mode=${state.currencyMode}&min_rr=${state.minRR}&risk_pct=${state.riskPct}`);
     if (!res.ok) return;
     const bt = await res.json();
     renderBacktestStats(bt);
-
     const container = document.getElementById("btChart");
     if (!btChart) {
       btChart = LightweightCharts.createChart(container, {
@@ -921,7 +1103,6 @@ async function runBacktest() {
 
 async function bootstrap() {
   initCharts();
-
   document.getElementById("inpAccount").value = state.accountSize;
   document.getElementById("inpRiskPct").value = state.riskPct;
   document.getElementById("inpMaxPosPct").value = state.maxPosPct;
@@ -937,17 +1118,12 @@ async function bootstrap() {
   const status = await statusRes.json();
   state.presets = await presetsRes.json();
   state.orEnvEnabled = Boolean(status.openrouter_env_enabled);
-  const models = await modelsRes.json();
+  populateModelDropdown(await modelsRes.json());
   state.mcpInfo = await mcpRes.json();
-  populateModelDropdown(models);
 
-  // Populate MCP Config & Playground
   if (state.mcpInfo) {
     document.getElementById("mcpConfigPre").textContent = JSON.stringify(
-      {
-        http_mcp: state.mcpInfo.config_http_example,
-        stdio_mcp: state.mcpInfo.config_stdio_example,
-      },
+      { http_mcp: state.mcpInfo.config_http_example, stdio_mcp: state.mcpInfo.config_stdio_example },
       null,
       2
     );
@@ -965,12 +1141,9 @@ async function bootstrap() {
 
   const hasOr = Boolean(state.orKey || state.orEnvEnabled || status.llm_enabled);
   document.getElementById("statusPills").innerHTML = `
-    <span class="pill on">MCP (${status.mcp_tools_count} Tools)</span>
-    <span class="pill ${hasOr ? "on" : ""}" id="orStatusPill">OpenRouter: ${hasOr ? "READY" : "Rule"}</span>
-  `;
-  if (status.alpaca_paper_enabled) {
-    document.getElementById("alpacaBox").classList.remove("hidden");
-  }
+    <span class="pill on">v${status.version} · MCP</span>
+    <span class="pill ${hasOr ? "on" : ""}" id="orStatusPill">OpenRouter: ${hasOr ? "READY" : "Rule"}</span>`;
+  if (status.alpaca_paper_enabled) document.getElementById("alpacaBox").classList.remove("hidden");
 
   const sel = document.getElementById("presetSelect");
   Object.entries(state.presets).forEach(([key, val]) => {
@@ -996,11 +1169,43 @@ async function bootstrap() {
     }
   });
 
+  document.getElementById("btnMeasure").addEventListener("click", () => {
+    state.measureMode = !state.measureMode;
+    document.getElementById("btnMeasure").classList.toggle("active", state.measureMode);
+    if (!state.measureMode) clearRuler();
+  });
+
+  document.getElementById("csvFileInput").addEventListener("change", async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const csvText = await file.text();
+    const r = await fetch("/api/portfolio/import", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ csv_text: csvText }),
+    });
+    if (r.ok) {
+      await loadPortfolio();
+      if (state.selectedSymbol) await loadTicker(state.selectedSymbol);
+    }
+  });
+
+  document.getElementById("btnRefreshPf").addEventListener("click", loadPortfolio);
+  document.getElementById("btnScanPortfolio").addEventListener("click", () => {
+    if (!state.portfolio || !state.portfolio.holdings?.length) return;
+    const topSyms = state.portfolio.holdings
+      .filter((h) => h.ticker && h.ticker !== "FTCHQ")
+      .slice(0, 15)
+      .map((h) => h.ticker)
+      .join(", ");
+    document.getElementById("symbolsInput").value = topSyms;
+    runWatchlistScan();
+  });
+
   document.getElementById("orModelSelect").addEventListener("change", (e) => {
     state.orModel = e.target.value;
     localStorage.setItem("rradar_or_model", state.orModel);
   });
-
   document.getElementById("orKeyInput").addEventListener("input", (e) => {
     state.orKey = e.target.value.trim();
     localStorage.setItem("rradar_or_key", state.orKey);
@@ -1011,27 +1216,15 @@ async function bootstrap() {
       pill.textContent = `OpenRouter: ${active ? "READY" : "Rule"}`;
     }
   });
-
   document.getElementById("btnRefreshModels").addEventListener("click", async () => {
-    const btn = document.getElementById("btnRefreshModels");
-    btn.disabled = true;
-    try {
-      const r = await fetch("/api/openrouter/models?refresh=true");
-      if (r.ok) populateModelDropdown(await r.json());
-    } finally {
-      btn.disabled = false;
-    }
+    const r = await fetch("/api/openrouter/models?refresh=true");
+    if (r.ok) populateModelDropdown(await r.json());
   });
-
   document.getElementById("btnCopyMcp").addEventListener("click", () => {
-    const txt = document.getElementById("mcpConfigPre").textContent;
-    navigator.clipboard.writeText(txt);
+    navigator.clipboard.writeText(document.getElementById("mcpConfigPre").textContent);
   });
-
   document.getElementById("btnRunMcpTool").addEventListener("click", async () => {
-    const btn = document.getElementById("btnRunMcpTool");
     const pre = document.getElementById("mcpResultPre");
-    btn.disabled = true;
     pre.textContent = "Calling MCP tool...";
     try {
       const toolName = document.getElementById("mcpToolSelect").value;
@@ -1044,8 +1237,6 @@ async function bootstrap() {
       pre.textContent = JSON.stringify(await r.json(), null, 2);
     } catch (err) {
       pre.textContent = `Error: ${err}`;
-    } finally {
-      btn.disabled = false;
     }
   });
 
@@ -1053,7 +1244,6 @@ async function bootstrap() {
   document.getElementById("symbolsInput").addEventListener("keydown", (e) => {
     if (e.key === "Enter") runWatchlistScan();
   });
-
   document.querySelectorAll(".lang-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
       state.lang = btn.dataset.lang;
@@ -1061,7 +1251,6 @@ async function bootstrap() {
       applyTranslations();
     });
   });
-
   document.querySelectorAll(".ccy-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
       state.currencyMode = btn.dataset.ccy;
@@ -1070,7 +1259,6 @@ async function bootstrap() {
       runWatchlistScan();
     });
   });
-
   document.querySelectorAll(".strat-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
       state.strategy = btn.dataset.strat;
@@ -1079,14 +1267,10 @@ async function bootstrap() {
         state.timeframe = "1d";
         localStorage.setItem("rradar_tf", "1d");
       }
-      if (state.strategy === "longterm") {
-        document.getElementById("btPeriod").value = "5y";
-      }
       applyTranslations();
       runWatchlistScan();
     });
   });
-
   document.querySelectorAll(".tf-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
       state.timeframe = btn.dataset.tf;
@@ -1095,7 +1279,6 @@ async function bootstrap() {
       runWatchlistScan();
     });
   });
-
   document.querySelectorAll(".tab-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
       document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
@@ -1105,11 +1288,15 @@ async function bootstrap() {
     });
   });
 
-  document.getElementById("chkEma").addEventListener("change", () => {
-    if (state.activeAnalysis) renderTickerDetails(state.activeAnalysis, true);
+  ["chkEma", "chkTrend"].forEach((id) => {
+    document.getElementById(id).addEventListener("change", () => {
+      if (state.activeAnalysis) renderTickerDetails(state.activeAnalysis, true);
+    });
   });
-  document.getElementById("chkZones").addEventListener("change", () => {
-    if (state.activeAnalysis) drawChartOverlays(state.activeAnalysis);
+  ["chkZones", "chkFib"].forEach((id) => {
+    document.getElementById(id).addEventListener("change", () => {
+      if (state.activeAnalysis) drawChartOverlays(state.activeAnalysis);
+    });
   });
 
   ["inpAccount", "inpRiskPct", "inpMaxPosPct", "inpMinRR"].forEach((id) => {
@@ -1129,29 +1316,8 @@ async function bootstrap() {
   document.getElementById("btnRunAi").addEventListener("click", runAiCheck);
   document.getElementById("btnRunBacktest").addEventListener("click", runBacktest);
 
-  document.getElementById("btnAlpacaOrder").addEventListener("click", async () => {
-    if (!state.activeAnalysis) return;
-    const plan = getSelectedZonePlan(state.activeAnalysis);
-    const msg = document.getElementById("alpacaMsg");
-    msg.textContent = "Submitting paper bracket order...";
-    const res = await fetch("/api/paper-order", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        symbol: state.activeAnalysis.symbol,
-        qty: Math.max(1, plan.shares || 1),
-        limit_price: plan.entry_price,
-        stop_loss: plan.stop_loss,
-        take_profit: plan.target_2,
-      }),
-    });
-    const out = await res.json();
-    msg.textContent = res.ok
-      ? `Paper Order Submitted (ID: ${out.order?.id || "OK"})`
-      : `Error: ${out.detail || "Failed"}`;
-  });
-
   applyTranslations();
+  loadPortfolio();
   await runWatchlistScan();
 }
 

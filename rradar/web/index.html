@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>rradar — Buy-Zone, CRV, EUR & MCP Radar</title>
+  <title>rradar — Buy-Zone, CRV, Fibonacci, Portfolio & MCP Radar</title>
   <link rel="stylesheet" href="/static/styles.css" />
   <script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
 </head>
@@ -12,18 +12,16 @@
     <div class="brand">
       <div class="logo-dot"></div>
       <span class="brand-name">rradar</span>
-      <span class="brand-tag" data-i18n="subtitle">Buy-Zone, CRV & MCP Radar</span>
+      <span class="brand-tag" data-i18n="subtitle">Buy-Zone, CRV & Chart Radar</span>
     </div>
 
     <div class="topbar-controls">
-      <!-- STRATEGY HORIZON SELECTOR -->
       <div class="strategy-group" id="strategyGroup">
         <button class="strat-btn active" data-strat="swing" data-i18n="stratSwing">Swing (Short)</button>
         <button class="strat-btn" data-strat="position" data-i18n="stratPosition">Position (Medium)</button>
         <button class="strat-btn" data-strat="longterm" data-i18n="stratLongterm">Investor (Long-Term)</button>
       </div>
 
-      <!-- TIMEFRAME SELECTOR -->
       <div class="timeframe-group" id="timeframeGroup">
         <button class="tf-btn" data-tf="1w">1W</button>
         <button class="tf-btn active" data-tf="1d">1D</button>
@@ -31,7 +29,6 @@
         <button class="tf-btn" data-tf="1h">1H</button>
       </div>
 
-      <!-- CURRENCY MODE SWITCH (NATIVE vs EUR FOR TRADE REPUBLIC) -->
       <div class="ccy-switch" id="ccySwitch" title="Native Exchange Currency vs. EUR (Trade Republic / L&S)">
         <button class="ccy-btn" data-ccy="NATIVE" data-i18n="ccyNative">Orig.</button>
         <button class="ccy-btn active" data-ccy="EUR">EUR € (TR)</button>
@@ -39,7 +36,7 @@
 
       <div class="status-pills" id="statusPills"></div>
 
-      <div class="lang-switch" id="langSwitch" title="Switch UI Language / Sprache wechseln">
+      <div class="lang-switch" id="langSwitch">
         <button class="lang-btn" data-lang="en">EN</button>
         <button class="lang-btn active" data-lang="de">DE</button>
       </div>
@@ -69,7 +66,7 @@
       </div>
     </aside>
 
-    <!-- CENTER PANEL: TRADINGVIEW CHART + BOTTOM TABS -->
+    <!-- CENTER PANEL: TRADINGVIEW CHART + RULER OVERLAY + BOTTOM TABS -->
     <section class="panel panel-center">
       <div class="chart-header">
         <div class="ticker-headline">
@@ -77,45 +74,96 @@
             <h1 id="activeSymbol">---</h1>
             <span id="activeName" class="ticker-name">Select a symbol</span>
             <span id="activeRegime" class="badge">---</span>
+            <span id="activeTrendBadge" class="badge badge-trend hidden">---</span>
             <span id="activeHorizonBadge" class="badge badge-horizon">---</span>
             <span id="activeFxBadge" class="badge badge-fx hidden">---</span>
           </div>
           <div class="ticker-metrics-row">
             <span id="activePrice" class="price-big">---</span>
             <span id="activeChange" class="change-pill">---</span>
-            <span class="metric-chip">52W High: <strong id="active52w">--</strong></span>
-            <span class="metric-chip">RSI(14): <strong id="activeRsi">--</strong></span>
+            <span id="activeHoldingChip" class="metric-chip chip-holding hidden"></span>
+            <span class="metric-chip">52W: <strong id="active52w">--</strong></span>
+            <span class="metric-chip">RSI: <strong id="activeRsi">--</strong></span>
             <span class="metric-chip">RVOL: <strong id="activeRvol">--</strong></span>
             <span class="metric-chip">ATR: <strong id="activeAtr">--</strong></span>
           </div>
         </div>
 
         <div class="chart-toggles">
-          <label class="toggle-chip"><input type="checkbox" id="chkEma" checked /> <span>EMA 20/50/200</span></label>
-          <label class="toggle-chip"><input type="checkbox" id="chkZones" checked /> <span data-i18n="srZones">Strong S/R Lines</span></label>
+          <label class="toggle-chip"><input type="checkbox" id="chkEma" checked /> <span>EMA</span></label>
+          <label class="toggle-chip"><input type="checkbox" id="chkZones" checked /> <span data-i18n="srZones">S/R</span></label>
+          <label class="toggle-chip"><input type="checkbox" id="chkTrend" checked /> <span data-i18n="trendToggle">Trend</span></label>
+          <label class="toggle-chip"><input type="checkbox" id="chkFib" /> <span>Auto-Fibs</span></label>
+          <button id="btnMeasure" class="btn btn-xs btn-ghost measure-btn" title="Click 2 points on chart (or Shift+Click) to measure % & bars">
+            📏 <span data-i18n="measureBtn">Measure %</span>
+          </button>
         </div>
       </div>
 
-      <div id="tvChart" class="tv-chart"></div>
+      <div class="chart-stage" id="chartStage">
+        <div id="tvChart" class="tv-chart"></div>
+        <!-- INTERACTIVE % RULER OVERLAY -->
+        <svg id="rulerSvg" class="ruler-svg hidden">
+          <rect id="rulerRect" x="0" y="0" width="0" height="0" rx="3" />
+          <line id="rulerLine" x1="0" y1="0" x2="0" y2="0" />
+        </svg>
+        <div id="rulerLabel" class="ruler-label hidden"></div>
+      </div>
 
       <!-- BOTTOM TABS -->
       <div class="bottom-drawer">
         <div class="tab-bar">
-          <button class="tab-btn active" data-tab="tabGuardrails" data-i18n="tabRiskAi">AI Buy-Zone Check (OpenRouter)</button>
+          <button class="tab-btn active" data-tab="tabPortfolio" data-i18n="tabPortfolio">Portfolio & Buy-Ins (SQLite)</button>
+          <button class="tab-btn" data-tab="tabGuardrails" data-i18n="tabRiskAi">AI Buy-Zone Check (OpenRouter)</button>
           <button class="tab-btn" data-tab="tabSRMatrix" data-i18n="tabSRMatrix">Support & Resistance Matrix</button>
           <button class="tab-btn" data-tab="tabBacktest" data-i18n="tabBacktest">Walk-Forward Backtest</button>
-          <button class="tab-btn" data-tab="tabMcp" data-i18n="tabMcp">MCP Server & Agent Tools</button>
+          <button class="tab-btn" data-tab="tabMcp" data-i18n="tabMcp">MCP Server</button>
           <button class="tab-btn" data-tab="tabNews" data-i18n="tabNews">News</button>
         </div>
 
+        <!-- TAB 0: LOCAL SQLITE PORTFOLIO & CSV IMPORTER -->
+        <div id="tabPortfolio" class="tab-pane active">
+          <div class="pf-toolbar">
+            <div class="pf-actions">
+              <label class="btn btn-xs btn-primary" style="cursor:pointer;">
+                📂 <span data-i18n="importCsvBtn">Import TR / PP CSV</span>
+                <input id="csvFileInput" type="file" accept=".csv" class="hidden" />
+              </label>
+              <button id="btnScanPortfolio" class="btn btn-xs btn-ghost" data-i18n="scanPfBtn">Send Top Holdings to Radar</button>
+              <button id="btnRefreshPf" class="btn btn-xs btn-ghost">↻</button>
+            </div>
+            <div id="pfSummaryChips" class="bt-stats-row"></div>
+          </div>
+
+          <div class="pf-table-wrap">
+            <table class="trades-table">
+              <thead>
+                <tr>
+                  <th data-i18n="pfColAsset">Asset</th>
+                  <th data-i18n="pfColShares">Shares</th>
+                  <th data-i18n="pfColBuyIn">FIFO Buy-In</th>
+                  <th data-i18n="pfColPrice">Live (€)</th>
+                  <th data-i18n="pfColValue">Value (€)</th>
+                  <th data-i18n="pfColPnl">P&amp;L (€ / %)</th>
+                  <th data-i18n="pfColWeight">Weight</th>
+                  <th data-i18n="pfColStatus">Tax / Risk Tag</th>
+                </tr>
+              </thead>
+              <tbody id="pfTableBody">
+                <tr><td colspan="8" class="muted">Loading local portfolio...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
         <!-- TAB 1: OPENROUTER AI BUY-ZONE ANALYST & GUARDRAILS -->
-        <div id="tabGuardrails" class="tab-pane active">
+        <div id="tabGuardrails" class="tab-pane">
           <div class="two-col">
             <div class="ai-box">
               <div class="ai-box-header">
                 <h3 class="subhead" data-i18n="aiCopilotTitle">AI Buy-Zone Analyst (OpenRouter)</h3>
                 <div class="ai-btn-group">
-                  <button id="btnRefreshModels" class="btn btn-xs btn-ghost" title="Load live models from OpenRouter">↻ Models</button>
+                  <button id="btnRefreshModels" class="btn btn-xs btn-ghost">↻ Models</button>
                   <button id="btnRunAi" class="btn btn-sm btn-accent" data-i18n="runAiBtn">Analyze Buy Zones</button>
                 </div>
               </div>
@@ -132,7 +180,7 @@
               </div>
 
               <div id="aiOutput" class="ai-output">
-                <p class="muted" data-i18n="aiPlaceholder">Select a model (or leave empty for built-in Quant Rule Engine) and click "Analyze Buy Zones".</p>
+                <p class="muted" data-i18n="aiPlaceholder">Select a model and click "Analyze Buy Zones".</p>
               </div>
             </div>
 
@@ -194,7 +242,7 @@
           </div>
         </div>
 
-        <!-- TAB 4: MCP SERVER & INTERACTIVE TOOL PLAYGROUND -->
+        <!-- TAB 4: MCP SERVER -->
         <div id="tabMcp" class="tab-pane">
           <div class="two-col">
             <div class="mcp-config-box">
@@ -203,7 +251,7 @@
                 <button id="btnCopyMcp" class="btn btn-xs btn-ghost" data-i18n="copyMcpBtn">Copy JSON Config</button>
               </div>
               <p class="muted" style="margin-bottom:6px;" data-i18n="mcpDesc">
-                Connect any MCP-compatible AI agent via HTTP (<code>POST /mcp</code>) or Stdio (<code>python -m rradar.mcp_server</code>):
+                Connect any MCP-compatible AI agent via HTTP (POST /mcp) or Stdio (python -m rradar.mcp_server):
               </p>
               <pre id="mcpConfigPre" class="code-pre"></pre>
             </div>
@@ -332,7 +380,7 @@
       </div>
 
       <p class="disclaimer" data-i18n="disclaimer">
-        Open-source quantitative research tool — not financial advice. Always verify spreads & earnings dates.
+        Open-source quantitative research tool — not financial advice. Local SQLite portfolio is gitignored.
       </p>
     </aside>
   </main>

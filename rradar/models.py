@@ -43,6 +43,55 @@ class PriceZone(BaseModel):
     kind: Literal["support", "resistance"]
 
 
+class FibLevel(BaseModel):
+    ratio: float
+    label: str
+    price: float
+    is_golden_pocket: bool = False
+
+
+class AutoFibonacci(BaseModel):
+    direction: Literal["UP_IMPULSE", "DOWN_IMPULSE"]
+    swing_low: float
+    swing_high: float
+    swing_low_time: str | int
+    swing_high_time: str | int
+    levels: list[FibLevel] = Field(default_factory=list)
+
+
+class LinePoint(BaseModel):
+    time: str | int
+    value: float
+
+
+class TrendChannel(BaseModel):
+    direction: Literal["UPTREND", "DOWNTREND", "SIDEWAYS"]
+    slope_pct_per_month: float
+    r_squared: float
+    channel_position_pct: float
+    summary: BilingualText
+    center_line: list[LinePoint] = Field(default_factory=list)
+    upper_line: list[LinePoint] = Field(default_factory=list)
+    lower_line: list[LinePoint] = Field(default_factory=list)
+
+
+class HoldingSnapshot(BaseModel):
+    isin: str
+    ticker: str
+    name: str
+    asset_class: str = "STOCK"
+    shares: float
+    buy_in_eur: float
+    invested_eur: float
+    current_price_eur: float = 0.0
+    market_value_eur: float = 0.0
+    pnl_eur: float = 0.0
+    pnl_pct: float = 0.0
+    weight_pct: float = 0.0
+    dividends_eur: float = 0.0
+    signal_badge: str = "HOLD"
+
+
 class BuyZone(BaseModel):
     zone_id: str  # e.g. "ZONE_1", "ZONE_2", "MARKET"
     rank: int
@@ -145,6 +194,9 @@ class TickerAnalysis(BaseModel):
     buy_zones: list[BuyZone] = Field(default_factory=list)
     supports: list[PriceZone] = Field(default_factory=list)
     resistances: list[PriceZone] = Field(default_factory=list)
+    fibonacci: AutoFibonacci | None = None
+    trend_channel: TrendChannel | None = None
+    holding: HoldingSnapshot | None = None
     guardrails: list[GuardrailItem] = Field(default_factory=list)
     earnings_date: str | None = None
     days_to_earnings: int | None = None
