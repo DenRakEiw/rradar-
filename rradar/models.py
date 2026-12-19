@@ -3,6 +3,8 @@ from __future__ import annotations
 from typing import Literal
 from pydantic import BaseModel, Field
 
+StrategyMode = Literal["swing", "position", "longterm"]
+
 
 class BilingualText(BaseModel):
     en: str
@@ -25,7 +27,17 @@ class Candle(BaseModel):
 
 class PriceZone(BaseModel):
     price: float
-    strength: int = 1
+    zone_low: float
+    zone_high: float
+    touches: int = 1
+    strength: int = 1  # backward-compatible alias for touches
+    strength_score: int = Field(default=50, ge=0, le=100)
+    tier: Literal["FORTRESS", "STRONG", "MODERATE"] = "MODERATE"
+    distance_pct: float = 0.0
+    is_polarity_flip: bool = False
+    is_high_volume_node: bool = False
+    ema200_confluence: bool = False
+    tags: list[BilingualText] = Field(default_factory=list)
     kind: Literal["support", "resistance"]
 
 
@@ -33,15 +45,23 @@ SetupKind = Literal[
     "TREND_PULLBACK",
     "SUPPORT_REVERSAL",
     "VOLUME_BREAKOUT",
+    "DEEP_VALUE_DIP",
+    "STAGE2_BASE_BREAKOUT",
+    "ACCUMULATION_ZONE",
     "WAIT_NO_EDGE",
 ]
 
 
 class TradeTicket(BaseModel):
+    strategy: StrategyMode = "swing"
+    holding_horizon: BilingualText = Field(
+        default_factory=lambda: BilingualText(en="Days to 6 Weeks", de="Tage bis 6 Wochen")
+    )
     setup_type: SetupKind
     actionable: bool
     score: int = Field(ge=0, le=100)
     entry: float
+    tranche_2_entry: float | None = None
     stop_loss: float
     target_1: float
     target_2: float
@@ -80,8 +100,10 @@ class TickerAnalysis(BaseModel):
     currency: str
     exchange: str
     timeframe: str
+    strategy: StrategyMode = "swing"
     last_price: float
     change_pct: float
+    drawdown_52w_pct: float = 0.0
     rsi14: float
     rvol: float
     ema20: float | None = None
@@ -102,8 +124,10 @@ class ScanRow(BaseModel):
     symbol: str
     name: str
     currency: str
+    strategy: StrategyMode = "swing"
     last_price: float
     change_pct: float
+    drawdown_52w_pct: float = 0.0
     rsi14: float
     rvol: float
     trend_regime: Literal["BULLISH", "NEUTRAL", "BEARISH"]
@@ -115,6 +139,10 @@ class ScanRow(BaseModel):
     target_2: float
     rr_ratio: float
     optimal_pullback_entry: float
+    nearest_support: float | None = None
+    nearest_support_score: int | None = None
+    nearest_resistance: float | None = None
+    nearest_resistance_score: int | None = None
     shares: int
     risk_amount: float
     reward_amount: float
@@ -143,6 +171,7 @@ class EquityPoint(BaseModel):
 
 class BacktestResult(BaseModel):
     symbol: str
+    strategy: StrategyMode = "swing"
     period: str
     total_trades: int
     wins: int

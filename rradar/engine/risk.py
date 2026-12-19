@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from typing import Any
-from rradar.models import PriceZone
+from rradar.models import PriceZone, StrategyMode
 
 
 def _round_price(val: float) -> float:
@@ -21,47 +21,111 @@ def calculate_risk_metrics(
     risk_pct: float = 1.0,
     max_position_pct: float = 20.0,
     min_rr: float = 2.0,
+    strategy: StrategyMode = "swing",
+    ema200: float | None = None,
+    high_52w: float | None = None,
     entry_override: float | None = None,
 ) -> dict[str, Any]:
-    """Compute volatility-buffered structural Stop-Loss, Targets, CRV (R:R), and Position Size."""
+    """Compute strategy-calibrated Stop-Loss, Targets, Tranche-2 level, CRV (R:R), and Position Size."""
     entry = float(entry_override if entry_override and entry_override > 0 else last_price)
     safe_atr = max(float(atr), entry * 0.008)
 
-    # 1. Structural + ATR-buffered Stop-Loss
-    # Look for nearest structural support within [0.5 * ATR, 3.2 * ATR] below entry
-    valid_supports = [
-        s.price
-        for s in supports
-        if (entry - 3.2 * safe_atr) <= s.price <= (entry - 0.35 * safe_atr)
-    ]
-    if valid_supports:
-        anchor_support = valid_supports[0]
-        raw_stop = min(anchor_support - 0.45 * safe_atr, entry - 1.15 * safe_atr)
-    else:
-        raw_stop = entry - 1.80 * safe_atr
+    # Strategy calibration parameters
+    if strategy == "swing":
+        sup_min_atr, sup_max_atr = 0.35, 3.2
+        stop_buf_atr, fallback_stop_atr = 0.45, 1.80
+        min_stop_dist_atr = 1.15
+        min_res_atr, cap_t2_atr = 0.85, 8.5
+        proj_t1_atr, proj_t2_atr = 2.0, 3.6
+        min_sup_score = 0
+    elif strategy == "position":
+        sup_min_atr, sup_max_atr = 0.70, 5.8
+        stop_buf_atr, fallback_stop_atr = 0.75, 2.85
+        min_stop_dist_atr = 1.90
+        min_res_atr, cap_t2_atr = 1.80, 14.0
+        proj_t1_atr, proj_t2_atr = 3.5, 6.8
+        min_sup_score = 45
+    else:  # longterm (1 - 5+ years)
+        sup_min_atr, sup_max_atr = 1.20, 9.5
+        stop_buf_atr, fallback_stop_atr = 1.10, 4.60
+        min_stop_dist_atr = 2.90
+        min_res_atr, cap_t2_atr = 2.80, 22.0
+        proj_t1_atr, proj_t2_atr = 5.5, 11.5
+        min_sup_score = 50
 
-    stop_loss = max(raw_stop, entry * 0.50)
+    # 1. Structural + ATR-buffered Stop-Loss (prefer STRONG/FORTRESS supports for medium/long-term)
+    strong_supports = [
+        s
+        for s in supports
+        if (entry - sup_max_atr * safe_atr) <= s.price <= (entry - sup_min_atr * safe_atr)
+        and s.strength_score >= min_sup_score
+    ]
+    any_supports = [
+        s
+        for s in supports
+        if (entry - sup_max_atr * safe_atr) <= s.price <= (entry - sup_min_atr * safe_atr)
+    ]
+    chosen_sup = (strong_supports[0] if strong_supports else (any_supports[0] if any_supports else None))
+
+    if chosen_sup is not None:
+        anchor_low = min(chosen_sup.zone_low, chosen_sup.price)
+        raw_stop = min(anchor_low - stop_buf_atr * safe_atr, entry - min_stop_dist_atr * safe_atr)
+    else:
+        raw_stop = entry - fallback_stop_atr * safe_atr
+
+    stop_loss = max(raw_stop, entry * 0.45)
     risk_per_share = max(entry - stop_loss, entry * 0.005)
 
-    # 2. Structural Swing Targets (Target 1 = first barrier, Target 2 = next swing resistance)
-    meaningful_res = [r.price for r in resistances if r.price >= entry + 0.85 * safe_atr]
+    # Tranche-2 deeper accumulation zone (useful for position & longterm modes)
+    deeper_supports = [
+        s.price for s in supports if s.price <= entry - 0.9 * safe_atr and s.price > stop_loss * 1.02
+    ]
+    tranche_2: float | None = None
+    if deeper_supports:
+        tranche_2 = _round_price(deeper_supports[0])
+    elif ema200 and stop_loss < ema200 < entry * 0.97:
+        tranche_2 = _round_price(ema200)
+    elif strategy in ("position", "longterm"):
+        tranche_2 = _round_price(entry - 0.55 * risk_per_share)
 
-    if len(meaningful_res) >= 2:
-        target_1 = meaningful_res[0]
-        raw_t2 = meaningful_res[1]
-        if (raw_t2 - entry) < 2.2 * safe_atr and len(meaningful_res) >= 3:
-            raw_t2 = meaningful_res[2]
-        target_2 = min(raw_t2, entry + 8.5 * safe_atr)
-    elif len(meaningful_res) == 1:
-        target_1 = meaningful_res[0]
-        target_2 = min(max(target_1 + 1.6 * safe_atr, entry + 3.2 * safe_atr), entry + 8.5 * safe_atr)
+    # 2. Structural Targets calibrated to strategy horizon
+    meaningful_res = [r.price for r in resistances if r.price >= entry + min_res_atr * safe_atr]
+
+    if strategy == "longterm":
+        # Long-term looks toward 52W-high recovery + secular multi-year expansion
+        ref_52w = high_52w if (high_52w and high_52w > entry * 1.04) else None
+        if meaningful_res:
+            target_1 = meaningful_res[0]
+            highest_res = meaningful_res[-1]
+            sec_proj = max(highest_res * 1.12, entry + proj_t2_atr * safe_atr)
+            target_2 = min(sec_proj, entry + cap_t2_atr * safe_atr)
+        elif ref_52w:
+            target_1 = ref_52w
+            target_2 = min(max(ref_52w * 1.18, entry + proj_t2_atr * safe_atr), entry + cap_t2_atr * safe_atr)
+        else:
+            target_1 = entry + proj_t1_atr * safe_atr
+            target_2 = entry + proj_t2_atr * safe_atr
     else:
-        # Blue-sky 52-week / all-time high breakout (no overhead supply) -> measured volatility projection
-        target_1 = entry + 2.0 * safe_atr
-        target_2 = entry + 3.6 * safe_atr
+        if len(meaningful_res) >= 2:
+            target_1 = meaningful_res[0]
+            raw_t2 = meaningful_res[1]
+            if strategy == "position" and len(meaningful_res) >= 3:
+                raw_t2 = meaningful_res[min(2, len(meaningful_res) - 1)]
+            elif (raw_t2 - entry) < 2.2 * safe_atr and len(meaningful_res) >= 3:
+                raw_t2 = meaningful_res[2]
+            target_2 = min(raw_t2, entry + cap_t2_atr * safe_atr)
+        elif len(meaningful_res) == 1:
+            target_1 = meaningful_res[0]
+            target_2 = min(
+                max(target_1 + (1.6 if strategy == "swing" else 3.0) * safe_atr, entry + proj_t2_atr * safe_atr),
+                entry + cap_t2_atr * safe_atr,
+            )
+        else:
+            target_1 = entry + proj_t1_atr * safe_atr
+            target_2 = entry + proj_t2_atr * safe_atr
 
     if target_2 <= target_1:
-        target_2 = target_1 + 1.2 * safe_atr
+        target_2 = target_1 + 1.5 * safe_atr
 
     reward_t1 = max(target_1 - entry, 0.0)
     reward_t2 = max(target_2 - entry, 0.0)
@@ -70,7 +134,7 @@ def calculate_risk_metrics(
     rr_ratio = round(reward_t2 / risk_per_share, 2)
     breakeven_winrate = round((1.0 / (1.0 + rr_ratio)) * 100.0, 1) if rr_ratio > 0 else 100.0
 
-    # 3. Optimal Pullback Watch Price (exact limit price where R:R reaches max(min_rr, 2.5) against same structural stop)
+    # 3. Optimal Pullback Watch Price (where R:R reaches max(min_rr, 2.5))
     desired_rr = max(float(min_rr), 2.5)
     if rr_ratio >= desired_rr:
         optimal_pullback = entry
@@ -78,7 +142,7 @@ def calculate_risk_metrics(
         optimal_pullback = (target_2 + desired_rr * stop_loss) / (1.0 + desired_rr)
         optimal_pullback = min(optimal_pullback, entry)
 
-    # 4. Position Sizing (1% Account Risk Rule + Max Single-Position Cap)
+    # 4. Position Sizing
     safe_account = max(float(account_size), 100.0)
     safe_risk_pct = max(min(float(risk_pct), 10.0), 0.1)
     safe_max_pos_pct = max(min(float(max_position_pct), 100.0), 1.0)
@@ -97,6 +161,7 @@ def calculate_risk_metrics(
 
     return {
         "entry": _round_price(entry),
+        "tranche_2_entry": tranche_2,
         "stop_loss": _round_price(stop_loss),
         "target_1": _round_price(target_1),
         "target_2": _round_price(target_2),

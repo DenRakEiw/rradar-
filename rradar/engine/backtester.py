@@ -5,7 +5,7 @@ import pandas as pd
 
 from rradar.engine.indicators import compute_indicators, detect_support_resistance
 from rradar.engine.setups import evaluate_setup
-from rradar.models import BacktestResult, BacktestTrade, EquityPoint
+from rradar.models import BacktestResult, BacktestTrade, EquityPoint, StrategyMode
 
 
 def _format_bar_date(idx_val: object) -> str:
@@ -17,26 +17,30 @@ def _format_bar_date(idx_val: object) -> str:
 def run_walk_forward_backtest(
     df_raw: pd.DataFrame,
     symbol: str,
-    period_label: str = "2Y",
+    period_label: str = "3Y",
+    strategy: StrategyMode = "swing",
     min_rr: float = 2.0,
     risk_pct: float = 1.0,
     max_position_pct: float = 25.0,
     fee_bps: float = 10.0,
-    max_hold_bars: int = 25,
+    max_hold_bars: int | None = None,
 ) -> BacktestResult:
     """
-    Causal bar-by-bar walk-forward backtester (zero lookahead bias).
-    - Signal evaluated strictly on slice df[:i+1] at bar i close.
-    - Entry executed at bar i+1 Open + slippage/fee.
-    - Conservative intrabar conflict resolution: Stop-Loss checked BEFORE Target on same bar.
+    Causal bar-by-bar walk-forward backtester calibrated to selected strategy ('swing', 'position', 'longterm').
     """
+    if max_hold_bars is None:
+        max_hold_bars = {"swing": 25, "position": 90, "longterm": 220}.get(strategy, 25)
+
+    lookback_bars = {"swing": 140, "position": 260, "longterm": 420}.get(strategy, 160)
+
     df = compute_indicators(df_raw)
     n = len(df)
-    start_idx = min(50, max(25, n // 4))
+    start_idx = min(65, max(25, n // 5))
 
     if n <= start_idx + 5:
         return BacktestResult(
             symbol=symbol,
+            strategy=strategy,
             period=period_label,
             total_trades=0,
             wins=0,
@@ -75,12 +79,14 @@ def run_walk_forward_backtest(
     closes = df["Close"].to_numpy(dtype=float)
     rsi_arr = df["RSI14"].to_numpy(dtype=float)
     ema20_arr = df["EMA20"].to_numpy(dtype=float)
+    ema50_arr = df["EMA50"].to_numpy(dtype=float)
     ema200_arr = df["EMA200"].to_numpy(dtype=float)
     atr_arr = df["ATR14"].to_numpy(dtype=float)
     rvol_arr = df["RVOL20"].to_numpy(dtype=float)
     idx_list = list(df.index)
 
-    pending_signal: tuple[str, float, float] | None = None  # (setup_type, stop, target)
+    pending_signal: tuple[str, float, float] | None = None
+    step_stride = 1 if strategy == "swing" else (2 if strategy == "position" else 3)
 
     for i in range(start_idx, n):
         bar_date = _format_bar_date(idx_list[i])
@@ -108,12 +114,11 @@ def run_walk_forward_backtest(
                     pos_entry_date = bar_date
                     pos_setup = sig_type
 
-        # 2. Manage active position on current bar i
+        # 2. Manage active position
         if in_pos:
             exit_price: float | None = None
             outcome: str | None = None
 
-            # Conservative priority: Stop-Loss first if Low breaches current stop
             if lows[i] <= pos_stop:
                 raw_exit = min(opens[i], pos_stop)
                 exit_price = raw_exit * (1.0 - fee_rate)
@@ -126,7 +131,6 @@ def run_walk_forward_backtest(
                 exit_price = closes[i] * (1.0 - fee_rate)
                 outcome = "WIN" if exit_price > pos_entry else "TIME_EXIT"
             else:
-                # Trail Stop-Loss to breakeven (+0.2R buffer) once trade reaches +1.4R in favor
                 if highs[i] >= pos_entry + 1.4 * pos_risk_per_share:
                     pos_stop = max(pos_stop, pos_entry + 0.2 * pos_risk_per_share)
 
@@ -144,7 +148,9 @@ def run_walk_forward_backtest(
                         stop_loss=round(pos_stop, 2),
                         target_price=round(pos_target, 2),
                         exit_price=round(exit_price, 2),
-                        outcome="WIN" if pnl > 0 and outcome == "WIN" else ("LOSS" if pnl <= 0 and outcome == "LOSS" else "TIME_EXIT"),
+                        outcome="WIN"
+                        if pnl > 0 and outcome == "WIN"
+                        else ("LOSS" if pnl <= 0 and outcome == "LOSS" else "TIME_EXIT"),
                         r_multiple=round(r_mult, 2),
                         return_pct=round(ret_pct, 2),
                     )
@@ -152,10 +158,7 @@ def run_walk_forward_backtest(
                 in_pos = False
                 pos_shares = 0.0
 
-        # Mark-to-market equity curve
-        mtm_equity = equity + (
-            (closes[i] - pos_entry) * pos_shares if in_pos else 0.0
-        )
+        mtm_equity = equity + ((closes[i] - pos_entry) * pos_shares if in_pos else 0.0)
         peak_equity = max(peak_equity, mtm_equity)
         dd = ((peak_equity - mtm_equity) / peak_equity) * 100.0 if peak_equity > 0 else 0.0
         max_dd = max(max_dd, dd)
@@ -166,23 +169,37 @@ def run_walk_forward_backtest(
             EquityPoint(time=bar_date, strategy=norm_strat, buy_hold=norm_bh)
         )
 
-        # 3. Check for new setup at close of bar i (only if flat and not last bar)
-        if not in_pos and i < n - 1:
-            # Fast pre-filter before running fractal pivot clustering
+        # 3. Evaluate candidate entry at bar i close
+        if not in_pos and i < n - 1 and (i % step_stride == 0):
             c = closes[i]
             atr = atr_arr[i]
             rsi = rsi_arr[i]
             e20 = ema20_arr[i]
-            e200 = ema200_arr[i] if not np.isnan(ema200_arr[i]) else e20
+            e50 = ema50_arr[i]
+            e200 = ema200_arr[i] if not np.isnan(ema200_arr[i]) else e50
 
-            candidate = (
-                (c > e200 and abs(c - e20) <= 1.4 * atr and 32 <= rsi <= 58)
-                or (rsi < 40.0)
-                or (rvol_arr[i] >= 1.15 and c >= np.max(highs[max(0, i - 20) : i]) * 0.995)
-            )
+            if strategy == "swing":
+                candidate = (
+                    (c > e200 and abs(c - e20) <= 1.4 * atr and 32 <= rsi <= 58)
+                    or (rsi < 40.0)
+                    or (rvol_arr[i] >= 1.15 and c >= np.max(highs[max(0, i - 20) : i]) * 0.995)
+                )
+            elif strategy == "position":
+                candidate = (
+                    (abs(c - e50) <= 1.6 * atr and rsi <= 56)
+                    or (abs(c - e200) <= 2.0 * atr and rsi <= 54)
+                    or (rvol_arr[i] >= 1.10 and c >= np.max(highs[max(0, i - 55) : i]) * 0.992)
+                )
+            else:  # longterm
+                hi_1y = float(np.max(highs[max(0, i - 252) : i + 1]))
+                dd_1y = ((c / hi_1y) - 1.0) * 100.0 if hi_1y > 0 else 0.0
+                candidate = (dd_1y <= -10.0 and rsi <= 50.0) or (c > e200 and rsi <= 52.0 and ((c / e200) - 1.0) <= 0.15)
+
             if candidate:
-                causal_slice = df.iloc[max(0, i - 140) : i + 1]
-                sup, res = detect_support_resistance(causal_slice, c, atr, lookback=140)
+                causal_slice = df.iloc[max(0, i - lookback_bars) : i + 1]
+                sup, res = detect_support_resistance(
+                    causal_slice, c, atr, strategy=strategy, lookback=lookback_bars
+                )
                 _, ticket = evaluate_setup(
                     causal_slice,
                     supports=sup,
@@ -191,6 +208,7 @@ def run_walk_forward_backtest(
                     risk_pct=risk_pct,
                     max_position_pct=max_position_pct,
                     min_rr=min_rr,
+                    strategy=strategy,
                 )
                 if ticket.actionable:
                     pending_signal = (
@@ -226,6 +244,7 @@ def run_walk_forward_backtest(
 
     return BacktestResult(
         symbol=symbol,
+        strategy=strategy,
         period=period_label,
         total_trades=total_trades,
         wins=len(wins_list),

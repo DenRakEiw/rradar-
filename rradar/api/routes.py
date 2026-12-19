@@ -22,6 +22,7 @@ from rradar.models import (
     Candle,
     PaperOrderRequest,
     ScanRow,
+    StrategyMode,
     TickerAnalysis,
 )
 from rradar.providers.alpaca_paper import (
@@ -35,13 +36,13 @@ WEB_DIR = Path(__file__).resolve().parent.parent / "web"
 
 app = FastAPI(
     title="rradar API",
-    description="Open-Source Risk/Reward (CRV) & Technical Swing-Trading Radar",
+    description="Open-Source Risk/Reward (CRV), Multi-Strategy & Institutional Support/Resistance Radar",
     version=__version__,
 )
 
 
 def _format_candle_time(ts: Any, timeframe: str) -> str | int:
-    if timeframe == "1d":
+    if timeframe in ("1d", "1w"):
         if hasattr(ts, "strftime"):
             return ts.strftime("%Y-%m-%d")
         return str(ts)[:10]
@@ -59,12 +60,13 @@ def _opt_float(val: Any) -> float | None:
 def build_ticker_analysis(
     symbol: str,
     timeframe: str = "1d",
+    strategy: StrategyMode = "swing",
     account_size: float = 10000.0,
     risk_pct: float = 1.0,
     max_position_pct: float = 20.0,
     min_rr: float = 2.0,
     include_news: bool = True,
-    max_candles: int = 240,
+    max_candles: int = 320,
 ) -> TickerAnalysis:
     df_raw, meta = fetch_ohlcv(symbol, timeframe=timeframe)
     df = compute_indicators(df_raw)
@@ -77,8 +79,16 @@ def build_ticker_analysis(
         round(((last_close / prev_close) - 1.0) * 100.0, 2) if prev_close > 0 else 0.0
     )
 
+    bars_1y = min(len(df), 52 if meta["timeframe"] == "1w" else 252)
+    high_52w = float(df["High"].iloc[-bars_1y:].max())
+    drawdown_52w_pct = (
+        round(((last_close / high_52w) - 1.0) * 100.0, 2) if high_52w > 0 else 0.0
+    )
+
     atr = float(last["ATR14"])
-    supports, resistances = detect_support_resistance(df, last_close, atr)
+    supports, resistances = detect_support_resistance(
+        df, last_close, atr, strategy=strategy
+    )
     regime, ticket = evaluate_setup(
         df,
         supports=supports,
@@ -87,6 +97,7 @@ def build_ticker_analysis(
         risk_pct=risk_pct,
         max_position_pct=max_position_pct,
         min_rr=min_rr,
+        strategy=strategy,
     )
 
     earnings_date = None
@@ -109,7 +120,8 @@ def build_ticker_analysis(
 
     candles: list[Candle] = []
     if max_candles > 0:
-        tail = df.tail(max_candles)
+        candle_count = 450 if strategy == "longterm" else (320 if strategy == "position" else max_candles)
+        tail = df.tail(candle_count)
         for idx_ts, row in tail.iterrows():
             candles.append(
                 Candle(
@@ -133,8 +145,10 @@ def build_ticker_analysis(
         currency=meta["currency"],
         exchange=meta["exchange"],
         timeframe=meta["timeframe"],
+        strategy=strategy,
         last_price=round(last_close, 3 if last_close < 10 else 2),
         change_pct=change_pct,
+        drawdown_52w_pct=drawdown_52w_pct,
         rsi14=round(float(last["RSI14"]), 1),
         rvol=round(float(last["RVOL20"]), 2),
         ema20=_opt_float(last["EMA20"]),
@@ -171,6 +185,7 @@ def api_presets() -> dict[str, Any]:
 def api_scan(
     symbols: str = Query(..., description="Comma-separated ticker symbols"),
     timeframe: str = Query("1d"),
+    strategy: StrategyMode = Query("swing"),
     account_size: float = Query(10000.0, gt=0),
     risk_pct: float = Query(1.0, gt=0, le=10),
     max_position_pct: float = Query(20.0, gt=0, le=100),
@@ -190,6 +205,7 @@ def api_scan(
             a = build_ticker_analysis(
                 symbol=sym,
                 timeframe=timeframe,
+                strategy=strategy,
                 account_size=account_size,
                 risk_pct=risk_pct,
                 max_position_pct=max_position_pct,
@@ -198,12 +214,16 @@ def api_scan(
                 max_candles=0,
             )
             has_warn = any(g.level in ("block", "warn") for g in a.guardrails)
+            sup0 = a.supports[0] if a.supports else None
+            res0 = a.resistances[0] if a.resistances else None
             return ScanRow(
                 symbol=a.symbol,
                 name=a.name,
                 currency=a.currency,
+                strategy=a.strategy,
                 last_price=a.last_price,
                 change_pct=a.change_pct,
+                drawdown_52w_pct=a.drawdown_52w_pct,
                 rsi14=a.rsi14,
                 rvol=a.rvol,
                 trend_regime=a.trend_regime,
@@ -215,6 +235,10 @@ def api_scan(
                 target_2=a.ticket.target_2,
                 rr_ratio=a.ticket.rr_ratio,
                 optimal_pullback_entry=a.ticket.optimal_pullback_entry,
+                nearest_support=sup0.price if sup0 else None,
+                nearest_support_score=sup0.strength_score if sup0 else None,
+                nearest_resistance=res0.price if res0 else None,
+                nearest_resistance_score=res0.strength_score if res0 else None,
                 shares=a.ticket.shares,
                 risk_amount=a.ticket.risk_amount,
                 reward_amount=a.ticket.reward_amount,
@@ -227,7 +251,6 @@ def api_scan(
     with ThreadPoolExecutor(max_workers=6) as pool:
         results = [r for r in pool.map(_worker, sym_list) if r is not None]
 
-    # Sort actionable high-score & high-CRV setups first
     results.sort(
         key=lambda r: (1 if r.actionable else 0, r.score, r.rr_ratio),
         reverse=True,
@@ -239,6 +262,7 @@ def api_scan(
 def api_ticker_detail(
     symbol: str,
     timeframe: str = Query("1d"),
+    strategy: StrategyMode = Query("swing"),
     account_size: float = Query(10000.0, gt=0),
     risk_pct: float = Query(1.0, gt=0, le=10),
     max_position_pct: float = Query(20.0, gt=0, le=100),
@@ -248,12 +272,12 @@ def api_ticker_detail(
         return build_ticker_analysis(
             symbol=symbol,
             timeframe=timeframe,
+            strategy=strategy,
             account_size=account_size,
             risk_pct=risk_pct,
             max_position_pct=max_position_pct,
             min_rr=min_rr,
             include_news=True,
-            max_candles=240,
         )
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
@@ -265,17 +289,19 @@ def api_ticker_detail(
 def api_backtest(
     symbol: str,
     period: str = Query("3y", description="yfinance period, e.g. 2y, 3y, 5y"),
+    strategy: StrategyMode = Query("swing"),
     min_rr: float = Query(2.0, gt=0.5, le=10),
     risk_pct: float = Query(1.0, gt=0.1, le=10),
 ) -> BacktestResult:
     allowed_periods = {"1y", "2y", "3y", "5y"}
-    p = period.lower() if period.lower() in allowed_periods else "3y"
+    p = period.lower() if period.lower() in allowed_periods else ("5y" if strategy == "longterm" else "3y")
     try:
         df_raw, meta = fetch_ohlcv(symbol, timeframe="1d", period_override=p)
         return run_walk_forward_backtest(
             df_raw=df_raw,
             symbol=meta["symbol"],
             period_label=p.upper(),
+            strategy=strategy,
             min_rr=min_rr,
             risk_pct=risk_pct,
         )
@@ -289,12 +315,14 @@ def api_backtest(
 def api_ai_check(
     symbol: str,
     timeframe: str = Query("1d"),
+    strategy: StrategyMode = Query("swing"),
     min_rr: float = Query(2.0, gt=0.5, le=10),
 ) -> AICheckResult:
     try:
         analysis = build_ticker_analysis(
             symbol=symbol,
             timeframe=timeframe,
+            strategy=strategy,
             min_rr=min_rr,
             include_news=True,
             max_candles=0,

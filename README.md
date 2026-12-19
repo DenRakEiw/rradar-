@@ -11,7 +11,12 @@ Built around a strict separation of concerns:
 
 ## Features
 
-- **Zero API Keys Required to Start:** Out-of-the-box global market coverage (US, Xetra `.DE`, Hong Kong `.HK`, London `.L`, Switzerland `.SW`) powered by cached `yfinance` feeds.
+- **3 Selectable Strategy Horizons:**
+  - **Swing (Short-Term, Days–6 Weeks):** Tactical EMA 20/50 pullbacks, oversold bounces, and 20-bar volume breakouts.
+  - **Position (Medium-Term, 2–9 Months):** Institutional EMA 50/200 demand zones, Stage-2 multi-month base breakouts, and Tranche-2 scale-in levels.
+  - **Investor (Long-Term, 1–5+ Years):** Secular Buy-the-Dip zones (52-week high discount + EMA 200 / multi-year Fortress Support confluence) and core tranche accumulation.
+- **5-Factor Institutional Support & Resistance Matrix (`0–100` Strength Score):** Ranks demand/supply zones into `FORTRESS`, `STRONG`, and `MODERATE` using distinct bar-separated tests, 24-bin Volume Profile High-Volume Nodes (HVN), post-touch reaction power (in ATRs), Polarity Flips (S/R role reversals), and EMA 200 confluence.
+- **Zero API Keys Required to Start:** Out-of-the-box global market coverage across `1W`, `1D`, `4H`, and `1H` timeframes (US, Xetra `.DE`, Hong Kong `.HK`, London `.L`, Switzerland `.SW`) powered by cached `yfinance` feeds.
 - **Interactive TradingView Chart (`Lightweight Charts`):** Visualizes candlesticks, volume, `EMA 20/50/200`, and plots **Entry**, **Stop-Loss**, **Target 1**, **Target 2**, and **Pullback Watch** lines directly onto the chart.
 - **Bilingual UI (`EN | DE`):** Instant toggle between English and German in the header.
 - **100% Local Privacy:** Account size, risk percentage, and custom watchlists live exclusively in your browser's `localStorage`. API keys (if used) stay in your untracked local `.env`.

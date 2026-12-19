@@ -1,24 +1,34 @@
-/* rradar Frontend — TradingView Lightweight Charts + Bilingual EN/DE Switcher */
+/* rradar v0.2 Frontend — Multi-Strategy Selector + Institutional S/R Strength Matrix + EN/DE Switcher */
 
 const I18N = {
   en: {
-    subtitle: "Risk/Reward & Swing-Setup Radar",
+    subtitle: "Multi-Strategy CRV & S/R Radar",
+    stratSwing: "Swing (Short)",
+    stratPosition: "Position (Medium)",
+    stratLongterm: "Investor (Long-Term)",
     watchlistRadar: "Watchlist Radar",
     scanNow: "Scan",
     presetLabel: "Preset Universe",
     customTickersLabel: "Tickers (e.g. NVDA, SYM, 9880.HK, HOT.DE)",
     loadingScan: "Scanning watchlist...",
-    srZones: "S/R Zones",
+    srZones: "Strong S/R Lines",
+    tabSRMatrix: "Strong Support & Resistance Matrix",
     tabRiskAi: "Setup Rationale, Guardrails & AI Co-Pilot",
-    tabBacktest: "Walk-Forward Backtest (Strategy vs. Buy & Hold)",
+    tabBacktest: "Walk-Forward Backtest",
     tabNews: "News & Catalysts",
+    srSupportsTitle: "Key Support Zones (Institutional Demand)",
+    srResistancesTitle: "Key Resistance Zones (Overhead Supply)",
+    noSupports: "Price at multi-year lows — no historical support below.",
+    noResistances: "Blue-sky breakout (All-Time / 52W High) — no overhead resistance.",
+    zoneBand: "Zone",
+    strengthLbl: "Strength",
     setupReasonsTitle: "Quantitative Setup Rationale",
     guardrailsTitle: "Execution & Event Guardrails",
     aiCopilotTitle: "AI Risk & Catalyst Co-Pilot",
     runAiBtn: "Run AI Check",
     aiPlaceholder: "Click \"Run AI Check\" to evaluate technical asymmetry against earnings proximity & recent headlines.",
     btHorizon: "Horizon:",
-    runBacktestBtn: "Run Walk-Forward Backtest",
+    runBacktestBtn: "Run Strategy Backtest",
     thEntry: "Entry",
     thExit: "Exit",
     thResult: "Result",
@@ -27,9 +37,10 @@ const I18N = {
     winrateNeeded: "Breakeven Win-Rate",
     lblTarget2: "Target 2 (Main)",
     lblTarget1: "Target 1 (Partial)",
-    lblEntry: "Entry Price",
+    lblEntry: "Entry (Tranche 1)",
+    lblTranche2: "Tranche 2 Add-Zone",
     lblWatch: "2.5R Pullback Limit",
-    lblStop: "Hard Stop-Loss",
+    lblStop: "Invalidation / Stop",
     riskParamsTitle: "Local Risk Parameters (Browser Only)",
     lblAccount: "Account Size",
     lblRiskPct: "Max Risk / Trade (%)",
@@ -44,6 +55,7 @@ const I18N = {
     lineTarget2: "TARGET 2",
     lineTarget1: "TARGET 1",
     lineEntry: "ENTRY",
+    lineTranche2: "TRANCHE 2 DIP",
     lineWatch: "2.5R LIMIT WATCH",
     lineStop: "STOP-LOSS",
     btTrades: "Trades",
@@ -55,25 +67,37 @@ const I18N = {
     noNews: "No recent headlines found for this symbol.",
     bullPoints: "Tailwinds & Edge",
     riskPoints: "Key Risks & Guardrails",
+    supShort: "Sup",
+    resShort: "Res",
   },
   de: {
-    subtitle: "Chance-Risiko (CRV) & Swing-Setup-Radar",
+    subtitle: "Multi-Strategie CRV & S/R-Radar",
+    stratSwing: "Swing (Kurzfristig)",
+    stratPosition: "Position (Mittelfristig)",
+    stratLongterm: "Investor (Langfristig)",
     watchlistRadar: "Watchlist-Radar",
     scanNow: "Scannen",
     presetLabel: "Preset-Auswahl",
     customTickersLabel: "Ticker (z. B. NVDA, SYM, 9880.HK, HOT.DE)",
     loadingScan: "Scanne Watchlist...",
-    srZones: "S/R-Zonen",
+    srZones: "Starke S/R-Linien",
+    tabSRMatrix: "Starke Unterstützungen & Widerstände",
     tabRiskAi: "Setup-Logik, Risiko-Guardrails & AI-Co-Pilot",
-    tabBacktest: "Walk-Forward-Backtest (Strategie vs. Buy & Hold)",
+    tabBacktest: "Walk-Forward-Backtest",
     tabNews: "News & Katalysatoren",
+    srSupportsTitle: "Starke Unterstützungen (Kaufzonen)",
+    srResistancesTitle: "Starke Widerstände (Verkaufszonen)",
+    noSupports: "Mehrjahrestief — keine historische Unterstützung darunter.",
+    noResistances: "Freier Ausbruch (52W-/Allzeithoch) — kein Widerstand darüber.",
+    zoneBand: "Zone",
+    strengthLbl: "Stärke",
     setupReasonsTitle: "Quantitative Setup-Begründung",
     guardrailsTitle: "Ausführungs- & Event-Guardrails",
     aiCopilotTitle: "AI Risiko- & Katalysator-Check",
     runAiBtn: "AI-Check starten",
     aiPlaceholder: "Klicke auf \"AI-Check starten\", um CRV-Setup, Quartalszahlen-Abstand & aktuelle News gemeinsam zu prüfen.",
     btHorizon: "Zeitraum:",
-    runBacktestBtn: "Walk-Forward-Backtest starten",
+    runBacktestBtn: "Strategie-Backtest starten",
     thEntry: "Einstieg",
     thExit: "Ausstieg",
     thResult: "Ergebnis",
@@ -82,9 +106,10 @@ const I18N = {
     winrateNeeded: "Nötige Trefferquote",
     lblTarget2: "Kursziel 2 (Hauptziel)",
     lblTarget1: "Kursziel 1 (Teilgewinn)",
-    lblEntry: "Einstiegskurs",
+    lblEntry: "Einstieg (Tranche 1)",
+    lblTranche2: "Tranche 2 Nachkauf-Zone",
     lblWatch: "2,5R Pullback-Limit",
-    lblStop: "Harter Stop-Loss",
+    lblStop: "Invalidierung / Stop",
     riskParamsTitle: "Lokale Risiko-Parameter (nur im Browser)",
     lblAccount: "Kontogröße",
     lblRiskPct: "Max. Risiko / Trade (%)",
@@ -99,6 +124,7 @@ const I18N = {
     lineTarget2: "ZIEL 2",
     lineTarget1: "ZIEL 1",
     lineEntry: "EINSTIEG",
+    lineTranche2: "TRANCHE 2 NACHKAUF",
     lineWatch: "2,5R LIMIT-ZONE",
     lineStop: "STOP-LOSS",
     btTrades: "Trades",
@@ -110,12 +136,15 @@ const I18N = {
     noNews: "Keine aktuellen Schlagzeilen für dieses Symbol gefunden.",
     bullPoints: "Rückenwind & Setup-Vorteil",
     riskPoints: "Risiken & Guardrails",
+    supShort: "Unt.",
+    resShort: "Wid.",
   },
 };
 
 const state = {
-  lang: localStorage.getItem("rradar_lang") || "en",
-  timeframe: "1d",
+  lang: localStorage.getItem("rradar_lang") || "de",
+  strategy: localStorage.getItem("rradar_strategy") || "swing",
+  timeframe: localStorage.getItem("rradar_tf") || "1d",
   presets: {},
   selectedSymbol: null,
   scanRows: [],
@@ -156,6 +185,13 @@ function fmtPrice(v, cur = "") {
   return `${Number(v).toFixed(decimals)}${cur ? " " + cur : ""}`;
 }
 
+function tierLabel(tier) {
+  if (state.lang === "de") {
+    return { FORTRESS: "FESTUNG", STRONG: "STARK", MODERATE: "MODERAT" }[tier] || tier;
+  }
+  return tier;
+}
+
 function applyTranslations() {
   document.documentElement.lang = state.lang;
   document.querySelectorAll("[data-i18n]").forEach((el) => {
@@ -165,8 +201,13 @@ function applyTranslations() {
   document.querySelectorAll(".lang-btn").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.lang === state.lang);
   });
+  document.querySelectorAll(".strat-btn").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.strat === state.strategy);
+  });
+  document.querySelectorAll(".tf-btn").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.tf === state.timeframe);
+  });
 
-  // Update preset dropdown labels
   const sel = document.getElementById("presetSelect");
   Array.from(sel.options).forEach((opt) => {
     const p = state.presets[opt.value];
@@ -275,6 +316,18 @@ function drawChartOverlays(analysis) {
         title: t("lineEntry"),
       })
     );
+    if (tk.tranche_2_entry && state.strategy !== "swing") {
+      priceLines.push(
+        candleSeries.createPriceLine({
+          price: tk.tranche_2_entry,
+          color: "#38bdf8",
+          lineWidth: 1,
+          lineStyle: LightweightCharts.LineStyle.Dashed,
+          axisLabelVisible: true,
+          title: t("lineTranche2"),
+        })
+      );
+    }
   } else {
     priceLines.push(
       candleSeries.createPriceLine({
@@ -300,32 +353,71 @@ function drawChartOverlays(analysis) {
     })
   );
 
+  // Institutional S/R Zones on Chart (FORTRESS & STRONG highlighted clearly)
   if (showZones) {
-    analysis.supports.slice(0, 2).forEach((s) => {
+    analysis.supports.slice(0, 3).forEach((s) => {
+      const isFortress = s.tier === "FORTRESS";
+      const isStrong = s.tier === "STRONG" || isFortress;
       priceLines.push(
         candleSeries.createPriceLine({
           price: s.price,
-          color: "rgba(16, 185, 129, 0.35)",
-          lineWidth: 1,
-          lineStyle: LightweightCharts.LineStyle.Dotted,
-          axisLabelVisible: false,
-          title: `S (${s.strength}x)`,
+          color: isFortress ? "rgba(16, 185, 129, 0.85)" : (isStrong ? "rgba(20, 184, 166, 0.55)" : "rgba(148, 163, 184, 0.3)"),
+          lineWidth: isFortress ? 2 : 1,
+          lineStyle: isFortress ? LightweightCharts.LineStyle.Solid : LightweightCharts.LineStyle.Dotted,
+          axisLabelVisible: isStrong,
+          title: `${tierLabel(s.tier)} ${t("supShort")} (${s.strength_score}%)`,
         })
       );
     });
-    analysis.resistances.slice(0, 2).forEach((r) => {
+    analysis.resistances.slice(0, 3).forEach((r) => {
+      const isFortress = r.tier === "FORTRESS";
+      const isStrong = r.tier === "STRONG" || isFortress;
       priceLines.push(
         candleSeries.createPriceLine({
           price: r.price,
-          color: "rgba(239, 68, 68, 0.35)",
-          lineWidth: 1,
-          lineStyle: LightweightCharts.LineStyle.Dotted,
-          axisLabelVisible: false,
-          title: `R (${r.strength}x)`,
+          color: isFortress ? "rgba(239, 68, 68, 0.85)" : (isStrong ? "rgba(248, 113, 113, 0.55)" : "rgba(148, 163, 184, 0.3)"),
+          lineWidth: isFortress ? 2 : 1,
+          lineStyle: isFortress ? LightweightCharts.LineStyle.Solid : LightweightCharts.LineStyle.Dotted,
+          axisLabelVisible: isStrong,
+          title: `${tierLabel(r.tier)} ${t("resShort")} (${r.strength_score}%)`,
         })
       );
     });
   }
+}
+
+function renderSRMatrix(analysis) {
+  const supWrap = document.getElementById("supportsMatrix");
+  const resWrap = document.getElementById("resistancesMatrix");
+
+  const renderZoneCard = (z, kind) => {
+    const tagsHtml = (z.tags || []).map((tg) => `<span class="sr-tag">${bi(tg)}</span>`).join("");
+    const distSign = z.distance_pct >= 0 ? "+" : "";
+    const tierCls = z.tier === "FORTRESS" && kind === "resistance" ? "tier-FORTRESS res" : `tier-${z.tier}`;
+    return `
+      <div class="sr-card">
+        <div class="sr-card-top">
+          <div>
+            <span class="sr-price-band">${fmtPrice(z.price, analysis.currency)}</span>
+            <span class="sr-dist">(${distSign}${z.distance_pct.toFixed(1)}% · ${t("zoneBand")}: ${fmtPrice(z.zone_low)}–${fmtPrice(z.zone_high)})</span>
+          </div>
+          <span class="tier-badge ${tierCls}">${tierLabel(z.tier)} · ${z.strength_score}/100</span>
+        </div>
+        <div class="sr-bar-track">
+          <div class="sr-bar-fill ${kind}" style="width: ${z.strength_score}%;"></div>
+        </div>
+        <div class="sr-tags">${tagsHtml}</div>
+      </div>
+    `;
+  };
+
+  supWrap.innerHTML = analysis.supports.length
+    ? analysis.supports.slice(0, 4).map((s) => renderZoneCard(s, "support")).join("")
+    : `<p class="muted">${t("noSupports")}</p>`;
+
+  resWrap.innerHTML = analysis.resistances.length
+    ? analysis.resistances.slice(0, 4).map((r) => renderZoneCard(r, "resistance")).join("")
+    : `<p class="muted">${t("noResistances")}</p>`;
 }
 
 function recalculateClientPositionSize() {
@@ -367,6 +459,13 @@ function renderScanList() {
     const chgColor = row.change_pct >= 0 ? "text-success" : "text-danger";
     const chgSign = row.change_pct >= 0 ? "+" : "";
     const rrClass = row.actionable ? "rr-good" : "rr-wait";
+    const supTxt = row.nearest_support
+      ? `${t("supShort")}: ${fmtPrice(row.nearest_support)} (${row.nearest_support_score}%)`
+      : `${t("supShort")}: --`;
+    const resTxt = row.nearest_resistance
+      ? `${t("resShort")}: ${fmtPrice(row.nearest_resistance)} (${row.nearest_resistance_score}%)`
+      : `${t("resShort")}: --`;
+
     card.innerHTML = `
       <div class="scan-top">
         <span class="scan-sym">${row.symbol}</span>
@@ -374,7 +473,11 @@ function renderScanList() {
       </div>
       <div class="scan-mid">
         <span>${fmtPrice(row.last_price, row.currency)} <strong class="${chgColor}">(${chgSign}${row.change_pct.toFixed(2)}%)</strong></span>
-        <span>Score ${row.score}</span>
+        <span>52W: ${row.drawdown_52w_pct.toFixed(1)}% · S:${row.score}</span>
+      </div>
+      <div class="scan-sr-mini">
+        <span class="text-success">${supTxt}</span>
+        <span class="text-danger">${resTxt}</span>
       </div>
       <div class="scan-bot">
         <span>${bi(row.summary)}</span>
@@ -396,12 +499,15 @@ function renderTickerDetails(a, updateChartData = true) {
   regEl.textContent = a.trend_regime;
   regEl.className = `badge badge-${a.trend_regime}`;
 
+  document.getElementById("activeHorizonBadge").textContent = bi(tk.holding_horizon);
+
   document.getElementById("activePrice").textContent = fmtPrice(a.last_price, a.currency);
   const chgEl = document.getElementById("activeChange");
   const sign = a.change_pct >= 0 ? "+" : "";
   chgEl.textContent = `${sign}${a.change_pct.toFixed(2)}%`;
   chgEl.className = `change-pill ${a.change_pct >= 0 ? "text-success" : "text-danger"}`;
 
+  document.getElementById("active52w").textContent = `${a.drawdown_52w_pct.toFixed(1)}%`;
   document.getElementById("activeRsi").textContent = a.rsi14.toFixed(1);
   document.getElementById("activeRvol").textContent = `${a.rvol.toFixed(2)}x`;
   document.getElementById("activeAtr").textContent = `${tk.atr} (${tk.atr_pct}%)`;
@@ -418,18 +524,26 @@ function renderTickerDetails(a, updateChartData = true) {
   document.getElementById("valTarget2").textContent = fmtPrice(tk.target_2, a.currency);
   document.getElementById("valTarget1").textContent = fmtPrice(tk.target_1, a.currency);
   document.getElementById("valEntry").textContent = fmtPrice(tk.entry, a.currency);
+
+  const rowT2 = document.getElementById("rowTranche2");
+  if (tk.tranche_2_entry && state.strategy !== "swing") {
+    rowT2.classList.remove("hidden");
+    document.getElementById("valTranche2").textContent = fmtPrice(tk.tranche_2_entry, a.currency);
+  } else {
+    rowT2.classList.add("hidden");
+  }
+
   document.getElementById("valWatch").textContent = fmtPrice(tk.optimal_pullback_entry, a.currency);
   document.getElementById("valStop").textContent = fmtPrice(tk.stop_loss, a.currency);
 
   recalculateClientPositionSize();
+  renderSRMatrix(a);
 
   // Reasons
-  const rList = document.getElementById("reasonsList");
-  rList.innerHTML = tk.reasons.map((r) => `<li>${bi(r)}</li>`).join("");
+  document.getElementById("reasonsList").innerHTML = tk.reasons.map((r) => `<li>${bi(r)}</li>`).join("");
 
   // Guardrails
-  const gList = document.getElementById("guardrailsList");
-  gList.innerHTML = a.guardrails
+  document.getElementById("guardrailsList").innerHTML = a.guardrails
     .map(
       (g) => `
       <div class="guard-item ${g.level}">
@@ -500,6 +614,7 @@ async function runWatchlistScan() {
     const params = new URLSearchParams({
       symbols,
       timeframe: state.timeframe,
+      strategy: state.strategy,
       account_size: String(state.accountSize),
       risk_pct: String(state.riskPct),
       max_position_pct: String(state.maxPosPct),
@@ -529,6 +644,7 @@ async function loadTicker(symbol) {
 
   const params = new URLSearchParams({
     timeframe: state.timeframe,
+    strategy: state.strategy,
     account_size: String(state.accountSize),
     risk_pct: String(state.riskPct),
     max_position_pct: String(state.maxPosPct),
@@ -563,7 +679,7 @@ async function runAiCheck() {
   btn.disabled = true;
   try {
     const res = await fetch(
-      `/api/ai/${encodeURIComponent(state.selectedSymbol)}?timeframe=${state.timeframe}&min_rr=${state.minRR}`
+      `/api/ai/${encodeURIComponent(state.selectedSymbol)}?timeframe=${state.timeframe}&strategy=${state.strategy}&min_rr=${state.minRR}`
     );
     if (res.ok) {
       const data = await res.json();
@@ -611,7 +727,7 @@ async function runBacktest() {
   btn.disabled = true;
   try {
     const res = await fetch(
-      `/api/backtest/${encodeURIComponent(state.selectedSymbol)}?period=${period}&min_rr=${state.minRR}&risk_pct=${state.riskPct}`
+      `/api/backtest/${encodeURIComponent(state.selectedSymbol)}?period=${period}&strategy=${state.strategy}&min_rr=${state.minRR}&risk_pct=${state.riskPct}`
     );
     if (!res.ok) return;
     const bt = await res.json();
@@ -640,13 +756,11 @@ async function runBacktest() {
 async function bootstrap() {
   initCharts();
 
-  // Restore local inputs
   document.getElementById("inpAccount").value = state.accountSize;
   document.getElementById("inpRiskPct").value = state.riskPct;
   document.getElementById("inpMaxPosPct").value = state.maxPosPct;
   document.getElementById("inpMinRR").value = state.minRR;
 
-  // Status & Presets
   const [statusRes, presetsRes] = await Promise.all([
     fetch("/api/status"),
     fetch("/api/presets"),
@@ -654,11 +768,9 @@ async function bootstrap() {
   const status = await statusRes.json();
   state.presets = await presetsRes.json();
 
-  const pills = document.getElementById("statusPills");
-  pills.innerHTML = `
-    <span class="pill on">Quant Engine v${status.version}</span>
-    <span class="pill ${status.llm_enabled ? "on" : ""}">LLM: ${status.llm_enabled ? "ON" : "Rule-Mode"}</span>
-    <span class="pill ${status.alpaca_paper_enabled ? "on" : ""}">Alpaca Paper: ${status.alpaca_paper_enabled ? "ON" : "OFF"}</span>
+  document.getElementById("statusPills").innerHTML = `
+    <span class="pill on">Quant v${status.version}</span>
+    <span class="pill ${status.llm_enabled ? "on" : ""}">LLM: ${status.llm_enabled ? "ON" : "Rule"}</span>
   `;
   if (status.alpaca_paper_enabled) {
     document.getElementById("alpacaBox").classList.remove("hidden");
@@ -680,7 +792,6 @@ async function bootstrap() {
     document.getElementById("symbolsInput").value = state.presets.robotics_ai.symbols.join(", ");
   }
 
-  // Event listeners
   sel.addEventListener("change", () => {
     const p = state.presets[sel.value];
     if (p) {
@@ -702,11 +813,28 @@ async function bootstrap() {
     });
   });
 
+  document.querySelectorAll(".strat-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.strategy = btn.dataset.strat;
+      localStorage.setItem("rradar_strategy", state.strategy);
+      // For long-term investor mode, switch away from intraday 1h/4h automatically if selected
+      if (state.strategy === "longterm" && (state.timeframe === "1h" || state.timeframe === "4h")) {
+        state.timeframe = "1d";
+        localStorage.setItem("rradar_tf", "1d");
+      }
+      if (state.strategy === "longterm") {
+        document.getElementById("btPeriod").value = "5y";
+      }
+      applyTranslations();
+      runWatchlistScan();
+    });
+  });
+
   document.querySelectorAll(".tf-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
-      document.querySelectorAll(".tf-btn").forEach((b) => b.classList.remove("active"));
-      btn.classList.add("active");
       state.timeframe = btn.dataset.tf;
+      localStorage.setItem("rradar_tf", state.timeframe);
+      applyTranslations();
       runWatchlistScan();
     });
   });

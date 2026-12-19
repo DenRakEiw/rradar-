@@ -14,7 +14,8 @@ _OHLCV_CACHE: dict[tuple[str, str, str], tuple[float, pd.DataFrame, dict[str, An
 
 TIMEFRAME_MAP: dict[str, tuple[str, str]] = {
     # timeframe -> (default_period, yf_interval)
-    "1d": ("2y", "1d"),
+    "1w": ("5y", "1wk"),
+    "1d": ("5y", "1d"),
     "4h": ("6mo", "1h"),
     "1h": ("3mo", "1h"),
 }
@@ -25,17 +26,11 @@ def _infer_exchange_and_currency(symbol: str, fast_info: Any) -> tuple[str, str]
     currency = "USD"
     exchange = "US"
     try:
-        if fast_info:
-            c = getattr(fast_info, "currency", None) or (
-                fast_info.get("currency") if isinstance(fast_info, dict) else None
-            )
-            ex = getattr(fast_info, "exchange", None) or (
-                fast_info.get("exchange") if isinstance(fast_info, dict) else None
-            )
-            if c:
-                currency = str(c).upper()
-            if ex:
-                exchange = str(ex).upper()
+        if isinstance(fast_info, dict):
+            if fast_info.get("currency"):
+                currency = str(fast_info["currency"]).upper()
+            if fast_info.get("exchange"):
+                exchange = str(fast_info["exchange"]).upper()
     except Exception:
         pass
 
@@ -78,7 +73,6 @@ def fetch_ohlcv(
     if df is None or df.empty:
         raise ValueError(f"No market data found for symbol '{clean_sym}'.")
 
-    # Flatten MultiIndex columns if returned
     if isinstance(df.columns, pd.MultiIndex):
         df.columns = [col[0] for col in df.columns]
 
@@ -105,27 +99,25 @@ def fetch_ohlcv(
             .dropna(subset=["Open", "High", "Low", "Close"])
         )
 
-    if len(df) < 35:
+    if len(df) < 30:
         raise ValueError(
             f"Insufficient historical bars ({len(df)}) for symbol '{clean_sym}'."
         )
 
-    exchange, currency = _infer_exchange_and_currency(clean_sym, None)
     short_name = clean_sym
+    raw_cur = None
+    raw_ex = None
     try:
         info = ticker.info or {}
-        short_name = (
-            info.get("shortName")
-            or info.get("longName")
-            or clean_sym
-        )
-        if info.get("currency"):
-            currency = str(info["currency"]).upper()
-        if info.get("exchange"):
-            exchange = str(info["exchange"]).upper()
+        short_name = info.get("shortName") or info.get("longName") or clean_sym
+        raw_cur = info.get("currency")
+        raw_ex = info.get("exchange")
     except Exception:
         pass
-    exchange, currency = _infer_exchange_and_currency(clean_sym, {"currency": currency, "exchange": exchange})
+
+    exchange, currency = _infer_exchange_and_currency(
+        clean_sym, {"currency": raw_cur, "exchange": raw_ex}
+    )
 
     meta = {
         "symbol": clean_sym,

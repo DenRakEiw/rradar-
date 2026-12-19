@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>rradar — Risk/Reward & Swing-Setup Radar</title>
+  <title>rradar — Multi-Strategy CRV & Support/Resistance Radar</title>
   <link rel="stylesheet" href="/static/styles.css" />
   <script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
 </head>
@@ -12,11 +12,20 @@
     <div class="brand">
       <div class="logo-dot"></div>
       <span class="brand-name">rradar</span>
-      <span class="brand-tag" data-i18n="subtitle">Risk/Reward & Swing-Setup Radar</span>
+      <span class="brand-tag" data-i18n="subtitle">Multi-Strategy CRV & S/R Radar</span>
     </div>
 
     <div class="topbar-controls">
+      <!-- STRATEGY HORIZON SELECTOR -->
+      <div class="strategy-group" id="strategyGroup">
+        <button class="strat-btn active" data-strat="swing" data-i18n="stratSwing">Swing (Short)</button>
+        <button class="strat-btn" data-strat="position" data-i18n="stratPosition">Position (Medium)</button>
+        <button class="strat-btn" data-strat="longterm" data-i18n="stratLongterm">Investor (Long-Term)</button>
+      </div>
+
+      <!-- TIMEFRAME SELECTOR -->
       <div class="timeframe-group" id="timeframeGroup">
+        <button class="tf-btn" data-tf="1w">1W</button>
         <button class="tf-btn active" data-tf="1d">1D</button>
         <button class="tf-btn" data-tf="4h">4H</button>
         <button class="tf-btn" data-tf="1h">1H</button>
@@ -43,7 +52,7 @@
         <label class="field-label" data-i18n="presetLabel">Preset Universe</label>
         <select id="presetSelect" class="input"></select>
 
-        <label class="field-label" data-i18n="customTickersLabel">Tickers (comma-separated, e.g. NVDA, SYM, 9880.HK, HOT.DE)</label>
+        <label class="field-label" data-i18n="customTickersLabel">Tickers (e.g. NVDA, SYM, 9880.HK, HOT.DE)</label>
         <div class="ticker-input-row">
           <input id="symbolsInput" type="text" class="input" placeholder="NVDA, GOOGL, SYM, 9880.HK" />
         </div>
@@ -62,10 +71,12 @@
             <h1 id="activeSymbol">---</h1>
             <span id="activeName" class="ticker-name">Select a symbol</span>
             <span id="activeRegime" class="badge">---</span>
+            <span id="activeHorizonBadge" class="badge badge-horizon">---</span>
           </div>
           <div class="ticker-metrics-row">
             <span id="activePrice" class="price-big">---</span>
             <span id="activeChange" class="change-pill">---</span>
+            <span class="metric-chip">52W High: <strong id="active52w">--</strong></span>
             <span class="metric-chip">RSI(14): <strong id="activeRsi">--</strong></span>
             <span class="metric-chip">RVOL: <strong id="activeRvol">--</strong></span>
             <span class="metric-chip">ATR: <strong id="activeAtr">--</strong></span>
@@ -74,22 +85,37 @@
 
         <div class="chart-toggles">
           <label class="toggle-chip"><input type="checkbox" id="chkEma" checked /> <span>EMA 20/50/200</span></label>
-          <label class="toggle-chip"><input type="checkbox" id="chkZones" checked /> <span data-i18n="srZones">S/R Zones</span></label>
+          <label class="toggle-chip"><input type="checkbox" id="chkZones" checked /> <span data-i18n="srZones">Strong S/R Lines</span></label>
         </div>
       </div>
 
       <div id="tvChart" class="tv-chart"></div>
 
-      <!-- BOTTOM ANALYSIS & BACKTEST TABS -->
+      <!-- BOTTOM ANALYSIS, S/R MATRIX & BACKTEST TABS -->
       <div class="bottom-drawer">
         <div class="tab-bar">
-          <button class="tab-btn active" data-tab="tabGuardrails" data-i18n="tabRiskAi">Setup Rationale, Guardrails & AI Co-Pilot</button>
-          <button class="tab-btn" data-tab="tabBacktest" data-i18n="tabBacktest">Walk-Forward Backtest (Strategy vs. Buy & Hold)</button>
+          <button class="tab-btn active" data-tab="tabSRMatrix" data-i18n="tabSRMatrix">Strong Support & Resistance Matrix</button>
+          <button class="tab-btn" data-tab="tabGuardrails" data-i18n="tabRiskAi">Setup Rationale, Guardrails & AI Co-Pilot</button>
+          <button class="tab-btn" data-tab="tabBacktest" data-i18n="tabBacktest">Walk-Forward Backtest</button>
           <button class="tab-btn" data-tab="tabNews" data-i18n="tabNews">News & Catalysts</button>
         </div>
 
-        <!-- TAB 1: RATIONALE, GUARDRAILS & AI -->
-        <div id="tabGuardrails" class="tab-pane active">
+        <!-- TAB 1: INSTITUTIONAL SUPPORT & RESISTANCE MATRIX -->
+        <div id="tabSRMatrix" class="tab-pane active">
+          <div class="sr-matrix-grid">
+            <div>
+              <h3 class="subhead text-success" data-i18n="srSupportsTitle">Key Support Zones (Demand)</h3>
+              <div id="supportsMatrix" class="sr-zone-list"></div>
+            </div>
+            <div>
+              <h3 class="subhead text-danger" data-i18n="srResistancesTitle">Key Resistance Zones (Supply)</h3>
+              <div id="resistancesMatrix" class="sr-zone-list"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 2: RATIONALE, GUARDRAILS & AI -->
+        <div id="tabGuardrails" class="tab-pane">
           <div class="two-col">
             <div>
               <h3 class="subhead" data-i18n="setupReasonsTitle">Quantitative Setup Rationale</h3>
@@ -111,7 +137,7 @@
           </div>
         </div>
 
-        <!-- TAB 2: WALK-FORWARD BACKTEST -->
+        <!-- TAB 3: WALK-FORWARD BACKTEST -->
         <div id="tabBacktest" class="tab-pane">
           <div class="bt-toolbar">
             <div class="bt-controls">
@@ -121,7 +147,7 @@
                 <option value="3y" selected>3Y</option>
                 <option value="5y">5Y</option>
               </select>
-              <button id="btnRunBacktest" class="btn btn-sm btn-primary" data-i18n="runBacktestBtn">Run Walk-Forward Backtest</button>
+              <button id="btnRunBacktest" class="btn btn-sm btn-primary" data-i18n="runBacktestBtn">Run Strategy Backtest</button>
             </div>
             <div id="btStatsRow" class="bt-stats-row"></div>
           </div>
@@ -145,7 +171,7 @@
           </div>
         </div>
 
-        <!-- TAB 3: NEWS -->
+        <!-- TAB 4: NEWS -->
         <div id="tabNews" class="tab-pane">
           <div id="newsList" class="news-list"></div>
         </div>
@@ -182,15 +208,19 @@
           <strong id="valTarget1">--</strong>
         </div>
         <div class="level-row level-entry">
-          <span data-i18n="lblEntry">Entry Price</span>
+          <span data-i18n="lblEntry">Entry (Tranche 1)</span>
           <strong id="valEntry">--</strong>
+        </div>
+        <div class="level-row level-tranche2 hidden" id="rowTranche2">
+          <span data-i18n="lblTranche2">Tranche 2 Add-Zone</span>
+          <strong id="valTranche2">--</strong>
         </div>
         <div class="level-row level-watch" id="rowWatch">
           <span data-i18n="lblWatch">2.5R Pullback Limit</span>
           <strong id="valWatch">--</strong>
         </div>
         <div class="level-row level-stop">
-          <span data-i18n="lblStop">Hard Stop-Loss</span>
+          <span data-i18n="lblStop">Invalidation / Stop</span>
           <strong id="valStop">--</strong>
         </div>
       </div>
