@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>rradar — Potential Buy-Zone, CRV & Multi-Strategy Radar</title>
+  <title>rradar — Buy-Zone, CRV, EUR & MCP Radar</title>
   <link rel="stylesheet" href="/static/styles.css" />
   <script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
 </head>
@@ -12,21 +12,29 @@
     <div class="brand">
       <div class="logo-dot"></div>
       <span class="brand-name">rradar</span>
-      <span class="brand-tag" data-i18n="subtitle">Buy-Zone, CRV & S/R Radar</span>
+      <span class="brand-tag" data-i18n="subtitle">Buy-Zone, CRV & MCP Radar</span>
     </div>
 
     <div class="topbar-controls">
+      <!-- STRATEGY HORIZON SELECTOR -->
       <div class="strategy-group" id="strategyGroup">
         <button class="strat-btn active" data-strat="swing" data-i18n="stratSwing">Swing (Short)</button>
         <button class="strat-btn" data-strat="position" data-i18n="stratPosition">Position (Medium)</button>
         <button class="strat-btn" data-strat="longterm" data-i18n="stratLongterm">Investor (Long-Term)</button>
       </div>
 
+      <!-- TIMEFRAME SELECTOR -->
       <div class="timeframe-group" id="timeframeGroup">
         <button class="tf-btn" data-tf="1w">1W</button>
         <button class="tf-btn active" data-tf="1d">1D</button>
         <button class="tf-btn" data-tf="4h">4H</button>
         <button class="tf-btn" data-tf="1h">1H</button>
+      </div>
+
+      <!-- CURRENCY MODE SWITCH (NATIVE vs EUR FOR TRADE REPUBLIC) -->
+      <div class="ccy-switch" id="ccySwitch" title="Native Exchange Currency vs. EUR (Trade Republic / L&S)">
+        <button class="ccy-btn" data-ccy="NATIVE" data-i18n="ccyNative">Orig.</button>
+        <button class="ccy-btn active" data-ccy="EUR">EUR € (TR)</button>
       </div>
 
       <div class="status-pills" id="statusPills"></div>
@@ -70,6 +78,7 @@
             <span id="activeName" class="ticker-name">Select a symbol</span>
             <span id="activeRegime" class="badge">---</span>
             <span id="activeHorizonBadge" class="badge badge-horizon">---</span>
+            <span id="activeFxBadge" class="badge badge-fx hidden">---</span>
           </div>
           <div class="ticker-metrics-row">
             <span id="activePrice" class="price-big">---</span>
@@ -92,10 +101,11 @@
       <!-- BOTTOM TABS -->
       <div class="bottom-drawer">
         <div class="tab-bar">
-          <button class="tab-btn active" data-tab="tabGuardrails" data-i18n="tabRiskAi">AI Buy-Zone Check (OpenRouter) & Guardrails</button>
-          <button class="tab-btn" data-tab="tabSRMatrix" data-i18n="tabSRMatrix">Strong Support & Resistance Matrix</button>
+          <button class="tab-btn active" data-tab="tabGuardrails" data-i18n="tabRiskAi">AI Buy-Zone Check (OpenRouter)</button>
+          <button class="tab-btn" data-tab="tabSRMatrix" data-i18n="tabSRMatrix">Support & Resistance Matrix</button>
           <button class="tab-btn" data-tab="tabBacktest" data-i18n="tabBacktest">Walk-Forward Backtest</button>
-          <button class="tab-btn" data-tab="tabNews" data-i18n="tabNews">News & Catalysts</button>
+          <button class="tab-btn" data-tab="tabMcp" data-i18n="tabMcp">MCP Server & Agent Tools</button>
+          <button class="tab-btn" data-tab="tabNews" data-i18n="tabNews">News</button>
         </div>
 
         <!-- TAB 1: OPENROUTER AI BUY-ZONE ANALYST & GUARDRAILS -->
@@ -184,7 +194,41 @@
           </div>
         </div>
 
-        <!-- TAB 4: NEWS -->
+        <!-- TAB 4: MCP SERVER & INTERACTIVE TOOL PLAYGROUND -->
+        <div id="tabMcp" class="tab-pane">
+          <div class="two-col">
+            <div class="mcp-config-box">
+              <div class="ai-box-header">
+                <h3 class="subhead" style="margin:0" data-i18n="mcpServerTitle">rradar MCP Server (Claude / Antigravity / Cursor)</h3>
+                <button id="btnCopyMcp" class="btn btn-xs btn-ghost" data-i18n="copyMcpBtn">Copy JSON Config</button>
+              </div>
+              <p class="muted" style="margin-bottom:6px;" data-i18n="mcpDesc">
+                Connect any MCP-compatible AI agent via HTTP (<code>POST /mcp</code>) or Stdio (<code>python -m rradar.mcp_server</code>):
+              </p>
+              <pre id="mcpConfigPre" class="code-pre"></pre>
+            </div>
+
+            <div class="mcp-play-box">
+              <div class="ai-box-header">
+                <h3 class="subhead" style="margin:0" data-i18n="mcpPlayTitle">Live MCP Tool Playground</h3>
+                <button id="btnRunMcpTool" class="btn btn-sm btn-primary" data-i18n="runMcpBtn">Execute MCP Tool</button>
+              </div>
+              <div class="or-config-grid" style="margin-bottom:6px;padding-bottom:6px;">
+                <div>
+                  <label class="field-label">MCP Tool</label>
+                  <select id="mcpToolSelect" class="input"></select>
+                </div>
+                <div>
+                  <label class="field-label">JSON Arguments</label>
+                  <input id="mcpArgsInput" type="text" class="input" />
+                </div>
+              </div>
+              <pre id="mcpResultPre" class="code-pre" style="max-height:115px;">Select a tool and click "Execute MCP Tool"...</pre>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 5: NEWS -->
         <div id="tabNews" class="tab-pane">
           <div id="newsList" class="news-list"></div>
         </div>
@@ -198,7 +242,6 @@
         <span id="scoreBadge" class="score-badge">--/100</span>
       </div>
 
-      <!-- INTERACTIVE BUY ZONE CARDS -->
       <div class="buyzones-section">
         <div class="subhead-row">
           <span class="subhead" style="margin:0" data-i18n="clickZoneHint">Select Potential Buy Zone:</span>

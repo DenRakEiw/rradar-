@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Any
 
 import pandas as pd
-from fastapi import FastAPI, Header, HTTPException, Query
+from fastapi import Body, FastAPI, Header, HTTPException, Query, Response
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -17,11 +17,18 @@ from rradar.engine.backtester import run_walk_forward_backtest
 from rradar.engine.buy_zones import detect_potential_buy_zones
 from rradar.engine.indicators import compute_indicators, detect_support_resistance
 from rradar.engine.setups import evaluate_setup
+from rradar.mcp_server import (
+    MCP_RESOURCES,
+    MCP_TOOLS,
+    execute_mcp_tool,
+    handle_mcp_jsonrpc,
+)
 from rradar.models import (
     AICheckResult,
     BacktestResult,
     BilingualText,
     Candle,
+    CurrencyMode,
     PaperOrderRequest,
     ScanRow,
     StrategyMode,
@@ -31,14 +38,15 @@ from rradar.providers.alpaca_paper import (
     is_alpaca_configured,
     submit_alpaca_bracket_order,
 )
+from rradar.providers.fx import get_fx_rate_to_eur
 from rradar.providers.market_data import fetch_ohlcv
 from rradar.providers.news_earnings import fetch_earnings_and_news
 
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
 
 app = FastAPI(
-    title="rradar API",
-    description="Open-Source Multi-Strategy Buy-Zone, CRV & Support/Resistance Radar with OpenRouter AI",
+    title="rradar API & MCP Server",
+    description="Open-Source Multi-Strategy Buy-Zone, CRV & S/R Radar with EUR Conversion, OpenRouter AI & MCP Server",
     version=__version__,
 )
 
@@ -63,6 +71,7 @@ def build_ticker_analysis(
     symbol: str,
     timeframe: str = "1d",
     strategy: StrategyMode = "swing",
+    currency_mode: CurrencyMode = "NATIVE",
     account_size: float = 10000.0,
     risk_pct: float = 1.0,
     max_position_pct: float = 20.0,
@@ -71,6 +80,18 @@ def build_ticker_analysis(
     max_candles: int = 320,
 ) -> TickerAnalysis:
     df_raw, meta = fetch_ohlcv(symbol, timeframe=timeframe)
+    native_ccy = meta["currency"]
+    display_ccy = native_ccy
+    fx_rate = 1.0
+
+    # Convert OHLC prices to EUR when Trade-Republic EUR mode is active
+    if currency_mode == "EUR" and native_ccy != "EUR":
+        fx_rate = get_fx_rate_to_eur(native_ccy)
+        df_raw = df_raw.copy()
+        for price_col in ("Open", "High", "Low", "Close"):
+            df_raw[price_col] = df_raw[price_col] * fx_rate
+        display_ccy = "EUR"
+
     df = compute_indicators(df_raw)
 
     last = df.iloc[-1]
@@ -113,7 +134,6 @@ def build_ticker_analysis(
         min_rr=min_rr,
     )
 
-    # Anchor primary ticket to Potential Buy Zone 1 whenever market price itself isn't already a better trigger!
     if buy_zones:
         bz1 = buy_zones[0]
         bz2 = buy_zones[1] if len(buy_zones) > 1 else None
@@ -169,7 +189,11 @@ def build_ticker_analysis(
 
     candles: list[Candle] = []
     if max_candles > 0:
-        candle_count = 450 if strategy == "longterm" else (320 if strategy == "position" else max_candles)
+        candle_count = (
+            450
+            if strategy == "longterm"
+            else (320 if strategy == "position" else max_candles)
+        )
         tail = df.tail(candle_count)
         for idx_ts, row in tail.iterrows():
             candles.append(
@@ -191,7 +215,9 @@ def build_ticker_analysis(
     return TickerAnalysis(
         symbol=meta["symbol"],
         name=meta["name"],
-        currency=meta["currency"],
+        currency=display_ccy,
+        native_currency=native_ccy,
+        fx_rate_applied=round(fx_rate, 6),
         exchange=meta["exchange"],
         timeframe=meta["timeframe"],
         strategy=strategy,
@@ -216,41 +242,15 @@ def build_ticker_analysis(
     )
 
 
-@app.get("/api/status")
-def api_status() -> dict[str, Any]:
-    return {
-        "version": __version__,
-        "openrouter_env_enabled": bool(SETTINGS.openrouter_api_key),
-        "default_openrouter_model": SETTINGS.openrouter_model,
-        "llm_enabled": bool(
-            SETTINGS.openrouter_api_key
-            or SETTINGS.gemini_api_key
-            or SETTINGS.openai_api_key
-        ),
-        "finnhub_enabled": bool(SETTINGS.finnhub_api_key),
-        "alpaca_paper_enabled": is_alpaca_configured(),
-    }
-
-
-@app.get("/api/openrouter/models")
-def api_openrouter_models(refresh: bool = Query(False)) -> list[dict[str, str]]:
-    return fetch_openrouter_models(live_refresh=refresh)
-
-
-@app.get("/api/presets")
-def api_presets() -> dict[str, Any]:
-    return WATCHLIST_PRESETS
-
-
-@app.get("/api/scan", response_model=list[ScanRow])
-def api_scan(
-    symbols: str = Query(..., description="Comma-separated ticker symbols"),
-    timeframe: str = Query("1d"),
-    strategy: StrategyMode = Query("swing"),
-    account_size: float = Query(10000.0, gt=0),
-    risk_pct: float = Query(1.0, gt=0, le=10),
-    max_position_pct: float = Query(20.0, gt=0, le=100),
-    min_rr: float = Query(2.0, gt=0.5, le=10),
+def scan_symbols_internal(
+    symbols: str,
+    timeframe: str = "1d",
+    strategy: StrategyMode = "swing",
+    currency_mode: CurrencyMode = "NATIVE",
+    account_size: float = 10000.0,
+    risk_pct: float = 1.0,
+    max_position_pct: float = 20.0,
+    min_rr: float = 2.0,
 ) -> list[ScanRow]:
     sym_list = []
     seen = set()
@@ -267,6 +267,7 @@ def api_scan(
                 symbol=sym,
                 timeframe=timeframe,
                 strategy=strategy,
+                currency_mode=currency_mode,
                 account_size=account_size,
                 risk_pct=risk_pct,
                 max_position_pct=max_position_pct,
@@ -282,6 +283,8 @@ def api_scan(
                 symbol=a.symbol,
                 name=a.name,
                 currency=a.currency,
+                native_currency=a.native_currency,
+                fx_rate_applied=a.fx_rate_applied,
                 strategy=a.strategy,
                 last_price=a.last_price,
                 change_pct=a.change_pct,
@@ -320,7 +323,6 @@ def api_scan(
     with ThreadPoolExecutor(max_workers=6) as pool:
         results = [r for r in pool.map(_worker, sym_list) if r is not None]
 
-    # Sort: 1) Currently IN BUY ZONE, 2) Approaching Buy Zone, 3) Quality Score & R:R
     status_prio = {"IN_ZONE": 2, "APPROACHING": 1, "LIMIT_WAIT": 0, None: 0}
     results.sort(
         key=lambda r: (
@@ -334,11 +336,63 @@ def api_scan(
     return results
 
 
+@app.get("/api/status")
+def api_status() -> dict[str, Any]:
+    return {
+        "version": __version__,
+        "openrouter_env_enabled": bool(SETTINGS.openrouter_api_key),
+        "default_openrouter_model": SETTINGS.openrouter_model,
+        "llm_enabled": bool(
+            SETTINGS.openrouter_api_key
+            or SETTINGS.gemini_api_key
+            or SETTINGS.openai_api_key
+        ),
+        "finnhub_enabled": bool(SETTINGS.finnhub_api_key),
+        "alpaca_paper_enabled": is_alpaca_configured(),
+        "mcp_enabled": True,
+        "mcp_tools_count": len(MCP_TOOLS),
+    }
+
+
+@app.get("/api/openrouter/models")
+def api_openrouter_models(refresh: bool = Query(False)) -> list[dict[str, str]]:
+    return fetch_openrouter_models(live_refresh=refresh)
+
+
+@app.get("/api/presets")
+def api_presets() -> dict[str, Any]:
+    return WATCHLIST_PRESETS
+
+
+@app.get("/api/scan", response_model=list[ScanRow])
+def api_scan(
+    symbols: str = Query(..., description="Comma-separated ticker symbols"),
+    timeframe: str = Query("1d"),
+    strategy: StrategyMode = Query("swing"),
+    currency_mode: CurrencyMode = Query("NATIVE"),
+    account_size: float = Query(10000.0, gt=0),
+    risk_pct: float = Query(1.0, gt=0, le=10),
+    max_position_pct: float = Query(20.0, gt=0, le=100),
+    min_rr: float = Query(2.0, gt=0.5, le=10),
+) -> list[ScanRow]:
+    return scan_symbols_internal(
+        symbols=symbols,
+        timeframe=timeframe,
+        strategy=strategy,
+        currency_mode=currency_mode,
+        account_size=account_size,
+        risk_pct=risk_pct,
+        max_position_pct=max_position_pct,
+        min_rr=min_rr,
+    )
+
+
 @app.get("/api/ticker/{symbol}", response_model=TickerAnalysis)
 def api_ticker_detail(
     symbol: str,
     timeframe: str = Query("1d"),
     strategy: StrategyMode = Query("swing"),
+    currency_mode: CurrencyMode = Query("NATIVE"),
     account_size: float = Query(10000.0, gt=0),
     risk_pct: float = Query(1.0, gt=0, le=10),
     max_position_pct: float = Query(20.0, gt=0, le=100),
@@ -349,6 +403,7 @@ def api_ticker_detail(
             symbol=symbol,
             timeframe=timeframe,
             strategy=strategy,
+            currency_mode=currency_mode,
             account_size=account_size,
             risk_pct=risk_pct,
             max_position_pct=max_position_pct,
@@ -364,8 +419,9 @@ def api_ticker_detail(
 @app.get("/api/backtest/{symbol}", response_model=BacktestResult)
 def api_backtest(
     symbol: str,
-    period: str = Query("3y", description="yfinance period, e.g. 2y, 3y, 5y"),
+    period: str = Query("3y"),
     strategy: StrategyMode = Query("swing"),
+    currency_mode: CurrencyMode = Query("NATIVE"),
     min_rr: float = Query(2.0, gt=0.5, le=10),
     risk_pct: float = Query(1.0, gt=0.1, le=10),
 ) -> BacktestResult:
@@ -373,6 +429,11 @@ def api_backtest(
     p = period.lower() if period.lower() in allowed_periods else ("5y" if strategy == "longterm" else "3y")
     try:
         df_raw, meta = fetch_ohlcv(symbol, timeframe="1d", period_override=p)
+        if currency_mode == "EUR" and meta["currency"] != "EUR":
+            fx_rate = get_fx_rate_to_eur(meta["currency"])
+            df_raw = df_raw.copy()
+            for col in ("Open", "High", "Low", "Close"):
+                df_raw[col] = df_raw[col] * fx_rate
         return run_walk_forward_backtest(
             df_raw=df_raw,
             symbol=meta["symbol"],
@@ -392,6 +453,7 @@ def api_ai_check(
     symbol: str,
     timeframe: str = Query("1d"),
     strategy: StrategyMode = Query("swing"),
+    currency_mode: CurrencyMode = Query("NATIVE"),
     min_rr: float = Query(2.0, gt=0.5, le=10),
     model: str | None = Query(None),
     x_openrouter_key: str | None = Header(default=None),
@@ -401,6 +463,7 @@ def api_ai_check(
             symbol=symbol,
             timeframe=timeframe,
             strategy=strategy,
+            currency_mode=currency_mode,
             min_rr=min_rr,
             include_news=True,
             max_candles=0,
@@ -414,6 +477,60 @@ def api_ai_check(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"AI check failed: {exc}") from exc
+
+
+# =============================================================================
+# MODEL CONTEXT PROTOCOL (MCP) ENDPOINTS (Streamable HTTP JSON-RPC + UI Hub)
+# =============================================================================
+
+@app.post("/mcp")
+def mcp_http_jsonrpc(payload: dict[str, Any] = Body(...)) -> Any:
+    """Streamable HTTP JSON-RPC 2.0 endpoint for MCP clients (Claude, Antigravity, Cursor, etc.)."""
+    resp = handle_mcp_jsonrpc(payload)
+    if resp is None:
+        return Response(status_code=202)
+    return resp
+
+
+@app.get("/api/mcp/info")
+def api_mcp_info() -> dict[str, Any]:
+    """Return MCP tools, resources, and ready-to-copy client configuration snippets."""
+    return {
+        "server_name": "rradar-mcp",
+        "version": __version__,
+        "http_endpoint": f"http://{SETTINGS.host}:{SETTINGS.port}/mcp",
+        "stdio_command": "python -m rradar.mcp_server",
+        "tools": MCP_TOOLS,
+        "resources": MCP_RESOURCES,
+        "config_stdio_example": {
+            "mcpServers": {
+                "rradar": {
+                    "command": "python",
+                    "args": ["-m", "rradar.mcp_server"],
+                    "cwd": "/path/to/rradar",
+                }
+            }
+        },
+        "config_http_example": {
+            "mcpServers": {
+                "rradar": {
+                    "serverUrl": f"http://{SETTINGS.host}:{SETTINGS.port}/mcp"
+                }
+            }
+        },
+    }
+
+
+@app.post("/api/mcp/call")
+def api_mcp_playground_call(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    """In-App MCP Tool Playground endpoint to test MCP tools directly inside the web dashboard."""
+    tool_name = str(body.get("name", ""))
+    arguments = body.get("arguments") or {}
+    try:
+        output = execute_mcp_tool(tool_name, arguments)
+        return {"ok": True, "tool": tool_name, "result": output}
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @app.post("/api/paper-order")

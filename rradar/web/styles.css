@@ -58,7 +58,7 @@ body {
 .brand-tag { color: var(--text-muted); font-size: 12px; border-left: 1px solid var(--border); padding-left: 10px; }
 .topbar-controls { display: flex; align-items: center; gap: 10px; }
 
-.strategy-group, .timeframe-group, .lang-switch {
+.strategy-group, .timeframe-group, .lang-switch, .ccy-switch {
   display: flex;
   background: var(--bg-card);
   border: 1px solid var(--border);
@@ -66,20 +66,21 @@ body {
   overflow: hidden;
 }
 
-.strat-btn, .tf-btn, .lang-btn {
+.strat-btn, .tf-btn, .lang-btn, .ccy-btn {
   background: transparent;
   color: var(--text-muted);
   border: none;
-  padding: 5px 11px;
+  padding: 5px 10px;
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
   transition: background 0.15s, color 0.15s;
 }
 
-.strat-btn:hover, .tf-btn:hover, .lang-btn:hover { color: #fff; }
+.strat-btn:hover, .tf-btn:hover, .lang-btn:hover, .ccy-btn:hover { color: #fff; }
 .strat-btn.active { background: var(--purple); color: #fff; }
 .tf-btn.active, .lang-btn.active { background: var(--blue); color: #fff; }
+.ccy-btn.active { background: var(--green); color: #052e16; font-weight: 800; }
 
 .status-pills { display: flex; gap: 6px; }
 
@@ -280,6 +281,27 @@ body {
 .badge-BEARISH { color: var(--red); border: 1px solid rgba(239, 68, 68, 0.4); }
 .badge-NEUTRAL { color: var(--amber); border: 1px solid rgba(245, 158, 11, 0.4); }
 .badge-horizon { color: #c4b5fd; border: 1px solid rgba(139, 92, 246, 0.45); background: rgba(139, 92, 246, 0.12); }
+.badge-fx { color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.45); background: rgba(16, 185, 129, 0.12); }
+
+.mcp-config-box, .mcp-play-box {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 9px 12px;
+}
+
+.code-pre {
+  background: #0b0f17;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 8px 10px;
+  font-family: Consolas, Monaco, monospace;
+  font-size: 11px;
+  color: #cbd5e1;
+  overflow: auto;
+  max-height: 140px;
+  white-space: pre-wrap;
+}
 
 .ticker-metrics-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .price-big { font-size: 16px; font-weight: 700; }

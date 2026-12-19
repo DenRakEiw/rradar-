@@ -5,6 +5,7 @@ from pydantic import BaseModel, Field
 
 StrategyMode = Literal["swing", "position", "longterm"]
 BuyZoneStatus = Literal["IN_ZONE", "APPROACHING", "LIMIT_WAIT"]
+CurrencyMode = Literal["NATIVE", "EUR"]
 
 
 class BilingualText(BaseModel):
@@ -126,6 +127,8 @@ class TickerAnalysis(BaseModel):
     symbol: str
     name: str
     currency: str
+    native_currency: str = "USD"
+    fx_rate_applied: float = 1.0
     exchange: str
     timeframe: str
     strategy: StrategyMode = "swing"
@@ -153,6 +156,8 @@ class ScanRow(BaseModel):
     symbol: str
     name: str
     currency: str
+    native_currency: str = "USD"
+    fx_rate_applied: float = 1.0
     strategy: StrategyMode = "swing"
     last_price: float
     change_pct: float

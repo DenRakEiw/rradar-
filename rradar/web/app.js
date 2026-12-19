@@ -1,21 +1,28 @@
-/* rradar v0.3 Frontend — Potential Buy Zones + OpenRouter Multi-Model Selector + EN/DE Switcher */
+/* rradar v0.4 Frontend — EUR Trade-Republic Switch + MCP Hub + Potential Buy Zones + OpenRouter */
 
 const I18N = {
   en: {
-    subtitle: "Buy-Zone, CRV & S/R Radar",
+    subtitle: "Buy-Zone, CRV & MCP Radar",
     stratSwing: "Swing (Short)",
     stratPosition: "Position (Medium)",
     stratLongterm: "Investor (Long-Term)",
+    ccyNative: "Native",
     watchlistRadar: "Buy-Zone Radar",
     scanNow: "Scan",
     presetLabel: "Preset Universe",
     customTickersLabel: "Tickers (e.g. NVDA, SYM, 9880.HK, HOT.DE)",
     loadingScan: "Scanning potential buy zones...",
     srZones: "Strong S/R Lines",
-    tabRiskAi: "AI Buy-Zone Check (OpenRouter) & Guardrails",
-    tabSRMatrix: "Strong Support & Resistance Matrix",
+    tabRiskAi: "AI Buy-Zone Check (OpenRouter)",
+    tabSRMatrix: "Support & Resistance Matrix",
     tabBacktest: "Walk-Forward Backtest",
-    tabNews: "News & Catalysts",
+    tabMcp: "MCP Server & Agent Tools",
+    tabNews: "News",
+    mcpServerTitle: "rradar MCP Server (Claude / Antigravity / Cursor)",
+    copyMcpBtn: "Copy JSON Config",
+    mcpDesc: "Connect any MCP-compatible AI agent via HTTP (POST /mcp) or Stdio (python -m rradar.mcp_server):",
+    mcpPlayTitle: "Live MCP Tool Playground",
+    runMcpBtn: "Execute MCP Tool",
     lblOrModel: "Model (Gemini / Anthropic / OpenAI)",
     lblOrKey: "OpenRouter API Key (Browser-Only)",
     lblOrKeyEnv: "OpenRouter API Key (.env active ✓)",
@@ -73,23 +80,29 @@ const I18N = {
     inZoneBadge: "LIVE IN ZONE",
     nearZoneBadge: "NEAR ZONE",
     limitZoneBadge: "LIMIT ZONE",
-    marketCurrentLbl: "Current Market Price (Chase Check)",
   },
   de: {
-    subtitle: "Kaufzonen-, CRV- & S/R-Radar",
+    subtitle: "Kaufzonen-, CRV- & MCP-Radar",
     stratSwing: "Swing (Kurzfristig)",
     stratPosition: "Position (Mittelfristig)",
     stratLongterm: "Investor (Langfristig)",
+    ccyNative: "Orig.",
     watchlistRadar: "Kaufzonen-Radar",
     scanNow: "Scannen",
     presetLabel: "Preset-Auswahl",
     customTickersLabel: "Ticker (z. B. NVDA, SYM, 9880.HK, HOT.DE)",
     loadingScan: "Scanne potentielle Kaufzonen...",
     srZones: "Starke S/R-Linien",
-    tabRiskAi: "AI-Kaufzonen-Check (OpenRouter) & Guardrails",
+    tabRiskAi: "AI-Kaufzonen-Check (OpenRouter)",
     tabSRMatrix: "Starke Unterstützungen & Widerstände",
     tabBacktest: "Walk-Forward-Backtest",
-    tabNews: "News & Katalysatoren",
+    tabMcp: "MCP-Server & Agent-Tools",
+    tabNews: "News",
+    mcpServerTitle: "rradar MCP-Server (Claude / Antigravity / Cursor)",
+    copyMcpBtn: "JSON-Config kopieren",
+    mcpDesc: "Jeden MCP-fähigen KI-Agenten per HTTP (POST /mcp) oder Stdio (python -m rradar.mcp_server) verbinden:",
+    mcpPlayTitle: "Live MCP-Tool-Playground",
+    runMcpBtn: "MCP-Tool ausführen",
     lblOrModel: "Modell-Auswahl (Gemini / Anthropic / OpenAI)",
     lblOrKey: "OpenRouter API-Key (nur lokal im Browser)",
     lblOrKeyEnv: "OpenRouter API-Key (.env aktiv ✓)",
@@ -147,7 +160,6 @@ const I18N = {
     inZoneBadge: "JETZT IN ZONE",
     nearZoneBadge: "FAST ERREICHT",
     limitZoneBadge: "LIMIT-ZONE",
-    marketCurrentLbl: "Aktueller Marktpreis (Sofortkauf-Check)",
   },
 };
 
@@ -155,8 +167,10 @@ const state = {
   lang: localStorage.getItem("rradar_lang") || "de",
   strategy: localStorage.getItem("rradar_strategy") || "swing",
   timeframe: localStorage.getItem("rradar_tf") || "1d",
+  currencyMode: localStorage.getItem("rradar_ccy") || "EUR",
   presets: {},
   orModels: [],
+  mcpInfo: null,
   orEnvEnabled: false,
   orKey: localStorage.getItem("rradar_or_key") || "",
   orModel: localStorage.getItem("rradar_or_model") || "google/gemini-3.1-pro-preview",
@@ -197,7 +211,8 @@ function bi(obj) {
 function fmtPrice(v, cur = "") {
   if (v === null || v === undefined || Number.isNaN(v)) return "--";
   const decimals = Math.abs(v) < 10 ? 3 : 2;
-  return `${Number(v).toFixed(decimals)}${cur ? " " + cur : ""}`;
+  const sym = cur === "EUR" ? "€" : cur;
+  return `${Number(v).toFixed(decimals)}${sym ? " " + sym : ""}`;
 }
 
 function tierLabel(tier) {
@@ -226,7 +241,6 @@ function getSelectedZonePlan(analysis) {
     if (found) return found;
     return analysis.buy_zones[0];
   }
-  // Fallback to ticket if no zones exist
   const tk = analysis.ticket;
   return {
     zone_id: "TICKET",
@@ -274,6 +288,21 @@ function populateModelDropdown(models) {
   }
 }
 
+function updateMcpDefaultArgs() {
+  const toolName = document.getElementById("mcpToolSelect")?.value;
+  const sym = state.selectedSymbol || "NVDA";
+  let sample = { symbol: sym, strategy: state.strategy, currency_mode: state.currencyMode };
+  if (toolName === "rradar_scan_watchlist") {
+    sample = { symbols: "NVDA,GOOGL,SYM,9880.HK", strategy: state.strategy, currency_mode: state.currencyMode };
+  } else if (toolName === "rradar_backtest_strategy") {
+    sample = { symbol: sym, strategy: state.strategy, period: "3y" };
+  } else if (toolName === "rradar_check_guardrails_and_news") {
+    sample = { symbol: sym, currency_mode: state.currencyMode };
+  }
+  const inp = document.getElementById("mcpArgsInput");
+  if (inp) inp.value = JSON.stringify(sample);
+}
+
 function applyTranslations() {
   document.documentElement.lang = state.lang;
   document.querySelectorAll("[data-i18n]").forEach((el) => {
@@ -292,6 +321,9 @@ function applyTranslations() {
   });
   document.querySelectorAll(".tf-btn").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.tf === state.timeframe);
+  });
+  document.querySelectorAll(".ccy-btn").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.ccy === state.currencyMode);
   });
 
   const sel = document.getElementById("presetSelect");
@@ -356,7 +388,6 @@ function drawChartOverlays(analysis) {
   if (!plan) return;
   const showZones = document.getElementById("chkZones").checked;
 
-  // Target 2
   priceLines.push(
     candleSeries.createPriceLine({
       price: plan.target_2,
@@ -368,7 +399,6 @@ function drawChartOverlays(analysis) {
     })
   );
 
-  // Target 1
   priceLines.push(
     candleSeries.createPriceLine({
       price: plan.target_1,
@@ -380,7 +410,6 @@ function drawChartOverlays(analysis) {
     })
   );
 
-  // Active Selected Buy Zone Band (Entry + Lower Edge)
   priceLines.push(
     candleSeries.createPriceLine({
       price: plan.entry_price,
@@ -404,7 +433,6 @@ function drawChartOverlays(analysis) {
     );
   }
 
-  // Stop-Loss
   priceLines.push(
     candleSeries.createPriceLine({
       price: plan.stop_loss,
@@ -416,7 +444,6 @@ function drawChartOverlays(analysis) {
     })
   );
 
-  // Institutional S/R Zones
   if (showZones) {
     analysis.supports.slice(0, 3).forEach((s) => {
       const isFortress = s.tier === "FORTRESS";
@@ -458,7 +485,6 @@ function renderBuyZoneCards(analysis) {
     return;
   }
 
-  // Ensure selectedZoneId exists
   if (!analysis.buy_zones.some((z) => z.zone_id === state.selectedZoneId)) {
     state.selectedZoneId = analysis.buy_zones[0].zone_id;
   }
@@ -509,7 +535,7 @@ function updateSelectedZoneNumbers(analysis) {
   document.getElementById("valTarget2").textContent = fmtPrice(plan.target_2, analysis.currency);
   document.getElementById("valTarget1").textContent = fmtPrice(plan.target_1, analysis.currency);
   document.getElementById("valEntry").textContent = fmtPrice(plan.entry_price, analysis.currency);
-  document.getElementById("valZoneBand").textContent = `${fmtPrice(plan.zone_low)} – ${fmtPrice(plan.zone_high)}`;
+  document.getElementById("valZoneBand").textContent = `${fmtPrice(plan.zone_low)} – ${fmtPrice(plan.zone_high, analysis.currency)}`;
   document.getElementById("valStop").textContent = fmtPrice(plan.stop_loss, analysis.currency);
 
   recalculateClientPositionSize();
@@ -537,10 +563,11 @@ function recalculateClientPositionSize() {
   const riskAmt = shares * riskPerShare;
   const rewardAmt = shares * rewardPerShare;
 
+  const curSym = a.currency === "EUR" ? "€" : a.currency;
   document.getElementById("valShares").textContent = `${shares} Stk.`;
-  document.getElementById("valPosValue").textContent = `${posVal.toFixed(2)} ${a.currency} (${posPct.toFixed(1)}%)`;
-  document.getElementById("valRiskAmt").textContent = `-${riskAmt.toFixed(2)} ${a.currency}`;
-  document.getElementById("valRewardAmt").textContent = `+${rewardAmt.toFixed(2)} ${a.currency}`;
+  document.getElementById("valPosValue").textContent = `${posVal.toFixed(2)} ${curSym} (${posPct.toFixed(1)}%)`;
+  document.getElementById("valRiskAmt").textContent = `-${riskAmt.toFixed(2)} ${curSym}`;
+  document.getElementById("valRewardAmt").textContent = `+${rewardAmt.toFixed(2)} ${curSym}`;
 }
 
 function renderSRMatrix(analysis) {
@@ -595,8 +622,8 @@ function renderScanList() {
     const zoneRr = row.best_zone_rr || row.rr_ratio;
     const zoneBandTxt =
       row.best_zone_low && row.best_zone_high
-        ? `KZ 1: ${fmtPrice(row.best_zone_low)}–${fmtPrice(row.best_zone_high)}`
-        : `Entry: ${fmtPrice(row.entry)}`;
+        ? `KZ 1: ${fmtPrice(row.best_zone_low)}–${fmtPrice(row.best_zone_high, row.currency)}`
+        : `Entry: ${fmtPrice(row.entry, row.currency)}`;
 
     card.innerHTML = `
       <div class="scan-top">
@@ -634,6 +661,15 @@ function renderTickerDetails(a, updateChartData = true) {
 
   document.getElementById("activeHorizonBadge").textContent = bi(tk.holding_horizon);
 
+  const fxBadge = document.getElementById("activeFxBadge");
+  if (a.currency === "EUR" && a.native_currency !== "EUR" && a.fx_rate_applied !== 1.0) {
+    fxBadge.classList.remove("hidden");
+    const inv = a.fx_rate_applied > 0 ? (1.0 / a.fx_rate_applied).toFixed(3) : "--";
+    fxBadge.textContent = `TR-EUR (1€ = ${inv} ${a.native_currency})`;
+  } else {
+    fxBadge.classList.add("hidden");
+  }
+
   document.getElementById("activePrice").textContent = fmtPrice(a.last_price, a.currency);
   const chgEl = document.getElementById("activeChange");
   const sign = a.change_pct >= 0 ? "+" : "";
@@ -643,11 +679,12 @@ function renderTickerDetails(a, updateChartData = true) {
   document.getElementById("active52w").textContent = `${a.drawdown_52w_pct.toFixed(1)}%`;
   document.getElementById("activeRsi").textContent = a.rsi14.toFixed(1);
   document.getElementById("activeRvol").textContent = `${a.rvol.toFixed(2)}x`;
-  document.getElementById("activeAtr").textContent = `${tk.atr} (${tk.atr_pct}%)`;
+  document.getElementById("activeAtr").textContent = `${fmtPrice(tk.atr, a.currency)} (${tk.atr_pct}%)`;
 
   renderBuyZoneCards(a);
   updateSelectedZoneNumbers(a);
   renderSRMatrix(a);
+  updateMcpDefaultArgs();
 
   document.getElementById("reasonsList").innerHTML = tk.reasons.map((r) => `<li>${bi(r)}</li>`).join("");
 
@@ -716,6 +753,7 @@ async function runWatchlistScan() {
       symbols,
       timeframe: state.timeframe,
       strategy: state.strategy,
+      currency_mode: state.currencyMode,
       account_size: String(state.accountSize),
       risk_pct: String(state.riskPct),
       max_position_pct: String(state.maxPosPct),
@@ -747,6 +785,7 @@ async function loadTicker(symbol) {
   const params = new URLSearchParams({
     timeframe: state.timeframe,
     strategy: state.strategy,
+    currency_mode: state.currencyMode,
     account_size: String(state.accountSize),
     risk_pct: String(state.riskPct),
     max_position_pct: String(state.maxPosPct),
@@ -798,6 +837,7 @@ async function runAiCheck() {
     const params = new URLSearchParams({
       timeframe: state.timeframe,
       strategy: state.strategy,
+      currency_mode: state.currencyMode,
       min_rr: String(state.minRR),
       model: state.orModel,
     });
@@ -853,7 +893,7 @@ async function runBacktest() {
   btn.disabled = true;
   try {
     const res = await fetch(
-      `/api/backtest/${encodeURIComponent(state.selectedSymbol)}?period=${period}&strategy=${state.strategy}&min_rr=${state.minRR}&risk_pct=${state.riskPct}`
+      `/api/backtest/${encodeURIComponent(state.selectedSymbol)}?period=${period}&strategy=${state.strategy}&currency_mode=${state.currencyMode}&min_rr=${state.minRR}&risk_pct=${state.riskPct}`
     );
     if (!res.ok) return;
     const bt = await res.json();
@@ -888,21 +928,45 @@ async function bootstrap() {
   document.getElementById("inpMinRR").value = state.minRR;
   document.getElementById("orKeyInput").value = state.orKey;
 
-  const [statusRes, presetsRes, modelsRes] = await Promise.all([
+  const [statusRes, presetsRes, modelsRes, mcpRes] = await Promise.all([
     fetch("/api/status"),
     fetch("/api/presets"),
     fetch("/api/openrouter/models"),
+    fetch("/api/mcp/info"),
   ]);
   const status = await statusRes.json();
   state.presets = await presetsRes.json();
   state.orEnvEnabled = Boolean(status.openrouter_env_enabled);
   const models = await modelsRes.json();
+  state.mcpInfo = await mcpRes.json();
   populateModelDropdown(models);
+
+  // Populate MCP Config & Playground
+  if (state.mcpInfo) {
+    document.getElementById("mcpConfigPre").textContent = JSON.stringify(
+      {
+        http_mcp: state.mcpInfo.config_http_example,
+        stdio_mcp: state.mcpInfo.config_stdio_example,
+      },
+      null,
+      2
+    );
+    const tSel = document.getElementById("mcpToolSelect");
+    tSel.innerHTML = "";
+    state.mcpInfo.tools.forEach((tl) => {
+      const opt = document.createElement("option");
+      opt.value = tl.name;
+      opt.textContent = tl.name;
+      tSel.appendChild(opt);
+    });
+    tSel.addEventListener("change", updateMcpDefaultArgs);
+    updateMcpDefaultArgs();
+  }
 
   const hasOr = Boolean(state.orKey || state.orEnvEnabled || status.llm_enabled);
   document.getElementById("statusPills").innerHTML = `
-    <span class="pill on">Quant v${status.version}</span>
-    <span class="pill ${hasOr ? "on" : ""}" id="orStatusPill">OpenRouter: ${hasOr ? "READY" : "Rule-Mode"}</span>
+    <span class="pill on">MCP (${status.mcp_tools_count} Tools)</span>
+    <span class="pill ${hasOr ? "on" : ""}" id="orStatusPill">OpenRouter: ${hasOr ? "READY" : "Rule"}</span>
   `;
   if (status.alpaca_paper_enabled) {
     document.getElementById("alpacaBox").classList.remove("hidden");
@@ -944,7 +1008,7 @@ async function bootstrap() {
     const active = Boolean(state.orKey || state.orEnvEnabled);
     if (pill) {
       pill.className = `pill ${active ? "on" : ""}`;
-      pill.textContent = `OpenRouter: ${active ? "READY" : "Rule-Mode"}`;
+      pill.textContent = `OpenRouter: ${active ? "READY" : "Rule"}`;
     }
   });
 
@@ -954,6 +1018,32 @@ async function bootstrap() {
     try {
       const r = await fetch("/api/openrouter/models?refresh=true");
       if (r.ok) populateModelDropdown(await r.json());
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  document.getElementById("btnCopyMcp").addEventListener("click", () => {
+    const txt = document.getElementById("mcpConfigPre").textContent;
+    navigator.clipboard.writeText(txt);
+  });
+
+  document.getElementById("btnRunMcpTool").addEventListener("click", async () => {
+    const btn = document.getElementById("btnRunMcpTool");
+    const pre = document.getElementById("mcpResultPre");
+    btn.disabled = true;
+    pre.textContent = "Calling MCP tool...";
+    try {
+      const toolName = document.getElementById("mcpToolSelect").value;
+      const argsObj = JSON.parse(document.getElementById("mcpArgsInput").value || "{}");
+      const r = await fetch("/api/mcp/call", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: toolName, arguments: argsObj }),
+      });
+      pre.textContent = JSON.stringify(await r.json(), null, 2);
+    } catch (err) {
+      pre.textContent = `Error: ${err}`;
     } finally {
       btn.disabled = false;
     }
@@ -969,6 +1059,15 @@ async function bootstrap() {
       state.lang = btn.dataset.lang;
       localStorage.setItem("rradar_lang", state.lang);
       applyTranslations();
+    });
+  });
+
+  document.querySelectorAll(".ccy-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.currencyMode = btn.dataset.ccy;
+      localStorage.setItem("rradar_ccy", state.currencyMode);
+      applyTranslations();
+      runWatchlistScan();
     });
   });
 
