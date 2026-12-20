@@ -456,7 +456,7 @@ def fetch_ohlcv(
             .dropna(subset=["Open", "High", "Low", "Close"])
         )
 
-    if len(df) < 30:
+    if len(df) < 10:
         raise ValueError(
             f"Insufficient historical bars ({len(df)}) for symbol '{clean_sym}'."
         )
