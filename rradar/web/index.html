@@ -578,6 +578,7 @@
       <div class="depot-table-toolbar">
         <div class="filter-pills" id="depotFilterPills">
           <button class="filter-pill active" data-pfilter="ALL" data-i18n="fltAll">All</button>
+          <button class="filter-pill" data-pfilter="PLANNED" data-i18n="fltPlanned">Planned Orders</button>
           <button class="filter-pill" data-pfilter="STOCK" data-i18n="fltStocks">Stocks</button>
           <button class="filter-pill" data-pfilter="ETF_GOLD" data-i18n="fltEtfGold">ETFs &amp; Gold</button>
           <button class="filter-pill" data-pfilter="WINNERS" data-i18n="fltWinners">🟢 Winners</button>
@@ -601,7 +602,7 @@
               <th class="sortable num" data-sort="day_change_eur"><span data-i18n="pfColDay">Day Change</span> <span class="sort-ind"></span></th>
               <th class="sortable num active-sort" data-sort="market_value_eur"><span data-i18n="pfColValue">Value &amp; Weight</span> <span class="sort-ind">▼</span></th>
               <th class="sortable num" data-sort="pnl_eur"><span data-i18n="pfColPnl">Total Change</span> <span class="sort-ind"></span></th>
-              <th class="sortable num" data-sort="dividends_eur"><span data-i18n="pfColDiv">Dividends</span> <span class="sort-ind"></span></th>
+              <th data-i18n="pfColPlan">Strategy &amp; Steps (Targets)</th>
               <th data-i18n="pfColActions">Signal &amp; Actions</th>
             </tr>
           </thead>

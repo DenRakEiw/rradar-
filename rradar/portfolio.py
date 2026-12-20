@@ -11,7 +11,7 @@ from typing import Any, Literal
 import yfinance as yf
 
 from rradar.config import get_display_symbol, resolve_symbol_alias
-from rradar.models import AllocationSlice, BilingualText, HoldingSnapshot
+from rradar.models import AllocationSlice, BilingualText, HoldingSnapshot, PlanAction, PlanStep
 from rradar.providers.market_data import fetch_quotes_batch
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
@@ -245,6 +245,31 @@ def _get_conn(db_path: Path | None = None) -> sqlite3.Connection:
         CREATE TABLE IF NOT EXISTS portfolio_meta (
             key TEXT PRIMARY KEY,
             value TEXT NOT NULL
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS holding_plans (
+            isin TEXT PRIMARY KEY,
+            ticker TEXT NOT NULL DEFAULT '',
+            action TEXT NOT NULL DEFAULT 'HOLD',
+            notes TEXT NOT NULL DEFAULT '',
+            updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS holding_plan_steps (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            isin TEXT NOT NULL,
+            step_order INTEGER NOT NULL DEFAULT 1,
+            side TEXT NOT NULL DEFAULT 'SELL',
+            shares REAL NOT NULL,
+            target_price_eur REAL NOT NULL,
+            order_placed INTEGER NOT NULL DEFAULT 0,
+            note TEXT NOT NULL DEFAULT ''
         )
         """
     )
@@ -639,6 +664,157 @@ def export_holdings_csv(db_path: Path | None = None) -> str:
     return buf.getvalue()
 
 
+def get_plans_map(db_path: Path | None = None) -> dict[str, dict[str, Any]]:
+    """Load all persisted per-holding strategy actions & multi-step target levels keyed by ISIN."""
+    conn = _get_conn(db_path)
+    try:
+        plans: dict[str, dict[str, Any]] = {}
+        for r in conn.execute("SELECT isin, ticker, action, notes FROM holding_plans").fetchall():
+            plans[r["isin"].upper()] = {
+                "isin": r["isin"].upper(),
+                "ticker": r["ticker"],
+                "action": r["action"] if r["action"] in ("HOLD", "SELL", "REBUY", "SELL_REBUY") else "HOLD",
+                "notes": r["notes"] or "",
+                "steps": [],
+            }
+        step_rows = conn.execute(
+            "SELECT id, isin, step_order, side, shares, target_price_eur, order_placed, note "
+            "FROM holding_plan_steps ORDER BY step_order ASC, id ASC"
+        ).fetchall()
+        for sr in step_rows:
+            k = sr["isin"].upper()
+            if k not in plans:
+                plans[k] = {"isin": k, "ticker": "", "action": "SELL" if sr["side"] == "SELL" else "REBUY", "notes": "", "steps": []}
+            plans[k]["steps"].append(dict(sr))
+        return plans
+    finally:
+        conn.close()
+
+
+def enrich_plan_steps(
+    raw_steps: list[dict[str, Any]],
+    current_price_eur: float,
+    buy_in_eur: float,
+    eur_to_display_rate: float = 1.0,
+) -> list[PlanStep]:
+    """Enrich raw SQLite plan steps with live distance %, trigger flags, EUR proceeds/cost, and FIFO/avg P&L."""
+    out: list[PlanStep] = []
+    for idx, s in enumerate(raw_steps, start=1):
+        side = str(s.get("side") or "SELL").upper()
+        if side not in ("SELL", "BUY", "STOP"):
+            side = "SELL"
+        sh = round(max(0.0, float(s.get("shares") or 0.0)), 4)
+        t_eur = round(max(0.0, float(s.get("target_price_eur") or 0.0)), 4)
+        if sh <= 0 or t_eur <= 0:
+            continue
+        disp_p = t_eur if eur_to_display_rate == 1.0 else round(t_eur / max(eur_to_display_rate, 1e-6), 4)
+        dist_pct = round(((t_eur / current_price_eur) - 1.0) * 100.0, 2) if current_price_eur > 0 else 0.0
+        if side == "SELL":
+            triggered = bool(current_price_eur > 0 and current_price_eur >= t_eur)
+        else:
+            triggered = bool(current_price_eur > 0 and current_price_eur <= t_eur)
+        near = bool(not triggered and current_price_eur > 0 and abs(dist_pct) <= 3.5)
+        est_val = round(sh * t_eur, 2)
+        est_pnl = round(sh * (t_eur - buy_in_eur), 2) if side in ("SELL", "STOP") else 0.0
+
+        out.append(
+            PlanStep(
+                id=s.get("id"),
+                step_order=int(s.get("step_order") or idx),
+                side=side,  # type: ignore[arg-type]
+                shares=sh,
+                target_price_eur=round(t_eur, 2 if t_eur >= 10 else 3),
+                display_target_price=round(disp_p, 2 if disp_p >= 10 else 3),
+                order_placed=bool(s.get("order_placed")),
+                note=str(s.get("note") or "").strip(),
+                distance_pct=dist_pct,
+                triggered=triggered,
+                near_trigger=near,
+                est_value_eur=est_val,
+                est_pnl_eur=est_pnl,
+            )
+        )
+    return out
+
+
+def save_holding_plan(
+    isin: str,
+    action: str,
+    steps: list[dict[str, Any]],
+    notes: str = "",
+    ticker: str = "",
+    db_path: Path | None = None,
+) -> dict[str, Any]:
+    clean_isin = isin.strip().upper()
+    if not clean_isin:
+        raise ValueError("ISIN is required.")
+    clean_action: PlanAction = (
+        action.strip().upper()  # type: ignore[assignment]
+        if action.strip().upper() in ("HOLD", "SELL", "REBUY", "SELL_REBUY")
+        else "HOLD"
+    )
+
+    conn = _get_conn(db_path)
+    try:
+        conn.execute(
+            """
+            INSERT OR REPLACE INTO holding_plans (isin, ticker, action, notes, updated_at)
+            VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)
+            """,
+            (clean_isin, ticker.strip().upper(), clean_action, notes.strip()),
+        )
+        conn.execute("DELETE FROM holding_plan_steps WHERE UPPER(isin) = ?", (clean_isin,))
+        saved_steps = 0
+        for idx, st in enumerate(steps or [], start=1):
+            side = str(st.get("side") or "SELL").strip().upper()
+            if side not in ("SELL", "BUY", "STOP"):
+                side = "SELL"
+            sh = float(st.get("shares") or 0.0)
+            tp = float(st.get("target_price_eur") or 0.0)
+            if sh <= 0 or tp <= 0:
+                continue
+            placed = 1 if st.get("order_placed") else 0
+            note = str(st.get("note") or "").strip()[:120]
+            conn.execute(
+                """
+                INSERT INTO holding_plan_steps (isin, step_order, side, shares, target_price_eur, order_placed, note)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                (clean_isin, idx, side, sh, tp, placed, note),
+            )
+            saved_steps += 1
+        conn.commit()
+        return {"isin": clean_isin, "action": clean_action, "steps_saved": saved_steps}
+    finally:
+        conn.close()
+
+
+def update_holding_plan_action(
+    isin: str,
+    action: str,
+    ticker: str = "",
+    db_path: Path | None = None,
+) -> dict[str, Any]:
+    clean_isin = isin.strip().upper()
+    clean_action = action.strip().upper() if action.strip().upper() in ("HOLD", "SELL", "REBUY", "SELL_REBUY") else "HOLD"
+    conn = _get_conn(db_path)
+    try:
+        existing = conn.execute("SELECT notes, ticker FROM holding_plans WHERE UPPER(isin) = ?", (clean_isin,)).fetchone()
+        notes = existing["notes"] if existing else ""
+        tk = ticker.strip().upper() or (existing["ticker"] if existing else "")
+        conn.execute(
+            """
+            INSERT OR REPLACE INTO holding_plans (isin, ticker, action, notes, updated_at)
+            VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)
+            """,
+            (clean_isin, tk, clean_action, notes),
+        )
+        conn.commit()
+        return {"isin": clean_isin, "action": clean_action}
+    finally:
+        conn.close()
+
+
 def get_holding_for_symbol(symbol: str, db_path: Path | None = None) -> dict[str, Any] | None:
     clean = resolve_symbol_alias(symbol)
     raw = symbol.strip().upper()
@@ -735,6 +911,7 @@ def build_portfolio_overview(
     """
     raw_list = list_holdings_raw(db_path)
     cash_eur = get_cash_eur(db_path)
+    plans_map = get_plans_map(db_path)
 
     if not raw_list:
         return {
@@ -754,6 +931,10 @@ def build_portfolio_overview(
             "tax_shield_est_eur": 0.0,
             "top3_concentration_pct": 0.0,
             "mini_positions_count": 0,
+            "active_plans_count": 0,
+            "near_or_triggered_steps_count": 0,
+            "planned_sell_proceeds_eur": 0.0,
+            "planned_buy_cost_eur": 0.0,
             "best_day_mover": None,
             "worst_day_mover": None,
             "allocations": {
@@ -812,6 +993,15 @@ def build_portfolio_overview(
         elif pnl_p >= 30.0 or (inv_eur == 0 and mkt_val > 200):
             badge = "WINNER"
 
+        p_info = plans_map.get(h["isin"].upper()) or {}
+        p_action: PlanAction = p_info.get("action", "HOLD")
+        p_notes = str(p_info.get("notes") or "")
+        p_steps = enrich_plan_steps(
+            raw_steps=p_info.get("steps") or [],
+            current_price_eur=cur_p_eur,
+            buy_in_eur=float(h["buy_in_eur"]),
+        )
+
         enriched.append(
             HoldingSnapshot(
                 isin=h["isin"],
@@ -836,6 +1026,9 @@ def build_portfolio_overview(
                 sector=sec_bi,
                 region=reg_bi,
                 signal_badge=badge,
+                plan_action=p_action,
+                plan_notes=p_notes,
+                plan_steps=p_steps,
             )
         )
 
@@ -866,6 +1059,11 @@ def build_portfolio_overview(
 
     top3_pct = round(sum(x.weight_pct for x in enriched[:3]), 1)
     mini_cnt = sum(1 for x in enriched if 0 < x.weight_pct < 1.0)
+
+    active_plans_cnt = sum(1 for x in enriched if x.plan_action != "HOLD" or len(x.plan_steps) > 0)
+    alert_steps_cnt = sum(1 for x in enriched for st in x.plan_steps if st.triggered or st.near_trigger)
+    planned_sell_eur = round(sum(st.est_value_eur for x in enriched for st in x.plan_steps if st.side == "SELL"), 2)
+    planned_buy_eur = round(sum(st.est_value_eur for x in enriched for st in x.plan_steps if st.side == "BUY"), 2)
 
     quoted_items = [x for x in enriched if x.current_price_eur > 0]
     best_day = max(quoted_items, key=lambda x: x.day_change_eur) if quoted_items else None
@@ -943,6 +1141,10 @@ def build_portfolio_overview(
         "tax_shield_est_eur": tax_shield,
         "top3_concentration_pct": top3_pct,
         "mini_positions_count": mini_cnt,
+        "active_plans_count": active_plans_cnt,
+        "near_or_triggered_steps_count": alert_steps_cnt,
+        "planned_sell_proceeds_eur": planned_sell_eur,
+        "planned_buy_cost_eur": planned_buy_eur,
         "best_day_mover": (
             {"ticker": best_day.display_symbol or best_day.ticker, "raw_ticker": best_day.ticker, "name": best_day.name, "day_change_eur": best_day.day_change_eur, "day_change_pct": best_day.day_change_pct}
             if best_day else None

@@ -44,11 +44,15 @@ from rradar.portfolio import (
     build_portfolio_overview,
     clear_portfolio,
     delete_holding,
+    enrich_plan_steps,
     export_holdings_csv,
     get_holding_for_symbol,
+    get_plans_map,
     import_csv_to_sqlite,
     list_holdings_raw,
+    save_holding_plan,
     set_cash_eur,
+    update_holding_plan_action,
     upsert_holding_manual,
 )
 from rradar.providers.alpaca_paper import (
@@ -222,6 +226,13 @@ def build_ticker_analysis(
             if display_ccy == "EUR"
             else round(raw_hold["buy_in_eur"] / max(eur_rate, 1e-6), 4)
         )
+        p_info = get_plans_map().get(raw_hold["isin"].upper()) or {}
+        p_steps = enrich_plan_steps(
+            raw_steps=p_info.get("steps") or [],
+            current_price_eur=cur_p_eur,
+            buy_in_eur=float(raw_hold["buy_in_eur"]),
+            eur_to_display_rate=eur_rate,
+        )
         holding_snap = HoldingSnapshot(
             isin=raw_hold["isin"],
             ticker=raw_hold["ticker"],
@@ -236,6 +247,9 @@ def build_ticker_analysis(
             pnl_eur=pnl_e,
             pnl_pct=pnl_p,
             dividends_eur=raw_hold.get("dividends_eur", 0.0),
+            plan_action=p_info.get("action", "HOLD"),
+            plan_notes=str(p_info.get("notes") or ""),
+            plan_steps=p_steps,
         )
 
     candles: list[Candle] = []
@@ -651,6 +665,34 @@ def api_upsert_portfolio_holding(body: dict[str, Any] = Body(...)) -> dict[str, 
 def api_delete_portfolio_holding(isin: str) -> dict[str, Any]:
     removed = delete_holding(isin)
     return {"ok": True, "removed": removed}
+
+
+@app.put("/api/portfolio/plan/{isin}")
+def api_save_holding_plan(isin: str, body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    try:
+        res = save_holding_plan(
+            isin=isin,
+            action=str(body.get("action") or "HOLD"),
+            steps=list(body.get("steps") or []),
+            notes=str(body.get("notes") or ""),
+            ticker=str(body.get("ticker") or ""),
+        )
+        return {"ok": True, **res}
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.patch("/api/portfolio/plan/{isin}/action")
+def api_patch_holding_plan_action(isin: str, body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    try:
+        res = update_holding_plan_action(
+            isin=isin,
+            action=str(body.get("action") or "HOLD"),
+            ticker=str(body.get("ticker") or ""),
+        )
+        return {"ok": True, **res}
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @app.get("/api/portfolio/export.csv")

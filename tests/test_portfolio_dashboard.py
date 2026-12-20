@@ -105,3 +105,48 @@ def test_presets_clean_thematic_separation_and_byd_alias() -> None:
         syms = preset["symbols"]
         assert len(syms) >= 8, f"Preset {key} too small"
         assert len(syms) == len(set(syms)), f"Duplicate symbols in {key}"
+
+
+def test_holding_plan_multi_step_sell_rebuy_survives_csv_reimport(tmp_path: Path) -> None:
+    from rradar.portfolio import save_holding_plan, update_holding_plan_action
+
+    db_file = tmp_path / "plans_test.db"
+    csv_sample = (
+        "ISIN;Ticker;Name;Typ;Stück;Einstandskurs\n"
+        "US67066G1040;NVDA;NVIDIA Corp;STOCK;100;120.00\n"
+    )
+    import_csv_to_sqlite(csv_sample, db_path=db_file)
+
+    res = save_holding_plan(
+        isin="US67066G1040",
+        ticker="NVDA",
+        action="SELL_REBUY",
+        notes="Keep 50 core, trade 50 in steps",
+        steps=[
+            {"side": "SELL", "shares": 25, "target_price_eur": 170.0, "order_placed": True, "note": "Step 1"},
+            {"side": "SELL", "shares": 25, "target_price_eur": 185.0, "order_placed": False, "note": "Step 2"},
+            {"side": "BUY", "shares": 20, "target_price_eur": 130.0, "order_placed": False, "note": "Rebuy dip"},
+        ],
+        db_path=db_file,
+    )
+    assert res["steps_saved"] == 3
+
+    # Re-import updated CSV -> saved plan & steps must survive intact!
+    import_csv_to_sqlite(csv_sample, db_path=db_file)
+
+    ov = build_portfolio_overview(
+        db_path=db_file,
+        quote_map_override={"NVDA": {"price_eur": 168.0, "prev_close_eur": 165.0, "day_change_pct": 1.82, "currency": "USD"}},
+    )
+    assert ov["active_plans_count"] == 1
+    assert ov["planned_sell_proceeds_eur"] == 25 * 170.0 + 25 * 185.0
+    assert ov["planned_buy_cost_eur"] == 20 * 130.0
+
+    nv = ov["holdings"][0]
+    assert nv["plan_action"] == "SELL_REBUY"
+    assert len(nv["plan_steps"]) == 3
+    # At 168 EUR, 170 EUR sell target is within 3.5% (+1.19%) -> near_trigger = True!
+    assert nv["plan_steps"][0]["near_trigger"] is True
+    assert nv["plan_steps"][0]["est_pnl_eur"] == 25 * (170.0 - 120.0)
+
+    update_holding_plan_action("US67066G1040", "HOLD", ticker="NVDA", db_path=db_file)

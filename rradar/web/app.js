@@ -34,6 +34,7 @@ const I18N = {
     simClear: "× Reset",
     simEmptyHint: "Tick checkboxes in the table below to simulate freed cash & German Abgeltungsteuer (26.375%).",
     fltAll: "All",
+    fltPlanned: "Planned Orders",
     fltStocks: "Stocks",
     fltEtfGold: "ETFs & Gold",
     fltWinners: "Winners (+)",
@@ -41,6 +42,7 @@ const I18N = {
     fltMinis: "Minis (< 1,500 €)",
     pfColDay: "Day Change",
     pfColDiv: "Dividends",
+    pfColPlan: "Strategy & Steps (Targets)",
     pfColActions: "Signal & Actions",
     subtitle: "Buy-Zone, CRV & Chart Radar",
     stratSwing: "Swing (Short)",
@@ -173,6 +175,7 @@ const I18N = {
     simClear: "× Zurücksetzen",
     simEmptyHint: "Hake unten Positionen an, um freiwerdendes Cash & Abgeltungsteuer (26,375 %) für deinen Umbau zu simulieren.",
     fltAll: "Alle",
+    fltPlanned: "Aktive Pläne / Marken",
     fltStocks: "Aktien",
     fltEtfGold: "ETFs & Gold",
     fltWinners: "Gewinner (+)",
@@ -180,6 +183,7 @@ const I18N = {
     fltMinis: "Minis (< 1.500 €)",
     pfColDay: "Veränd. Tag",
     pfColDiv: "Dividenden",
+    pfColPlan: "Strategie & Marken (Steps)",
     pfColActions: "Signal & Aktion",
     subtitle: "Kaufzonen-, CRV- & Chart-Radar",
     stratSwing: "Swing (Kurzfristig)",
@@ -302,6 +306,8 @@ const state = {
   depotSortCol: "market_value_eur",
   depotSortAsc: false,
   simSelectedIsins: new Set(),
+  expandedPlanIsin: null,
+  draftPlan: null,
   orModels: [],
   mcpInfo: null,
   orEnvEnabled: false,
@@ -955,6 +961,7 @@ function getFilteredSortedHoldings() {
   const q = state.depotSearch.trim().toLowerCase();
 
   const filtered = pf.holdings.filter((h) => {
+    if (state.depotFilter === "PLANNED" && h.plan_action === "HOLD" && (!h.plan_steps || !h.plan_steps.length)) return false;
     if (state.depotFilter === "STOCK" && h.asset_type !== "STOCK") return false;
     if (state.depotFilter === "ETF_GOLD" && h.asset_type === "STOCK") return false;
     if (state.depotFilter === "WINNERS" && h.pnl_eur <= 0) return false;
@@ -962,7 +969,7 @@ function getFilteredSortedHoldings() {
     if (state.depotFilter === "MINIS" && h.market_value_eur >= 1500) return false;
 
     if (q) {
-      const hay = `${h.name} ${h.ticker} ${h.isin} ${bi(h.sector)} ${bi(h.region)}`.toLowerCase();
+      const hay = `${h.name} ${h.ticker} ${h.display_symbol || ""} ${h.isin} ${bi(h.sector)} ${bi(h.region)} ${h.plan_action}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
@@ -980,9 +987,188 @@ function getFilteredSortedHoldings() {
   return filtered;
 }
 
+function initDraftPlanForHolding(h, overrideAction = null) {
+  const act = overrideAction || h.plan_action || "HOLD";
+  const basePrice = h.current_price_eur > 0 ? h.current_price_eur : h.buy_in_eur;
+  let steps = (h.plan_steps || []).map((s) => ({
+    side: s.side,
+    shares: s.shares,
+    target_price_eur: s.target_price_eur,
+    order_placed: Boolean(s.order_placed),
+    note: s.note || "",
+  }));
+
+  if (!steps.length && act !== "HOLD") {
+    if (act === "SELL") {
+      const half = Math.max(1, Math.round(h.shares * 0.5 * 100) / 100);
+      steps = [
+        { side: "SELL", shares: half, target_price_eur: Number((Math.max(basePrice, h.buy_in_eur) * 1.15).toFixed(2)), order_placed: false, note: "Tranche 1" },
+      ];
+    } else if (act === "REBUY") {
+      const addQty = Math.max(1, Math.round(h.shares * 0.25 * 100) / 100);
+      steps = [
+        { side: "BUY", shares: addQty, target_price_eur: Number((basePrice * 0.92).toFixed(2)), order_placed: false, note: "Rebuy Zone 1" },
+      ];
+    } else if (act === "SELL_REBUY") {
+      const half = Math.max(1, Math.round(h.shares * 0.5 * 100) / 100);
+      steps = [
+        { side: "SELL", shares: half, target_price_eur: Number((Math.max(basePrice, h.buy_in_eur) * 1.15).toFixed(2)), order_placed: false, note: "Sell Target" },
+        { side: "BUY", shares: half, target_price_eur: Number((basePrice * 0.92).toFixed(2)), order_placed: false, note: "Rebuy Target" },
+      ];
+    }
+  }
+
+  state.draftPlan = {
+    isin: h.isin,
+    ticker: h.ticker,
+    action: act,
+    notes: h.plan_notes || "",
+    steps,
+  };
+}
+
+function buildPlanEditorRowHtml(h) {
+  const dp = state.draftPlan;
+  if (!dp || dp.isin !== h.isin) return "";
+  const de = state.lang === "de";
+  const curP = h.current_price_eur || 0;
+
+  let totSellSh = 0;
+  let totSellVal = 0;
+  let totSellPnl = 0;
+  let totBuySh = 0;
+  let totBuyVal = 0;
+
+  const stepRowsHtml = dp.steps.length
+    ? dp.steps
+        .map((st, idx) => {
+          const sh = Number(st.shares) || 0;
+          const tp = Number(st.target_price_eur) || 0;
+          const val = sh * tp;
+          const dist = curP > 0 && tp > 0 ? ((tp / curP - 1) * 100) : 0;
+          const pnl = st.side === "BUY" ? 0 : sh * (tp - h.buy_in_eur);
+          if (st.side === "SELL") {
+            totSellSh += sh;
+            totSellVal += val;
+            totSellPnl += pnl;
+          } else if (st.side === "BUY") {
+            totBuySh += sh;
+            totBuyVal += val;
+          }
+
+          const distCls = dist >= 0 ? "text-success" : "text-danger";
+          const pnlTxt = st.side === "BUY"
+            ? `${de ? "Invest" : "Cost"}: ${fmtEur(val)}`
+            : `${de ? "Erlös" : "Proceeds"}: ${fmtEur(val)} · G/V: ${fmtEur(pnl, true)}`;
+
+          return `
+            <div class="plan-step-row" data-sidx="${idx}">
+              <select class="input step-inp-side" data-sidx="${idx}">
+                <option value="SELL" ${st.side === "SELL" ? "selected" : ""}>${de ? "SELL (Verkauf)" : "SELL (Exit)"}</option>
+                <option value="BUY" ${st.side === "BUY" ? "selected" : ""}>${de ? "BUY / REBUY (Kauf)" : "BUY / REBUY"}</option>
+                <option value="STOP" ${st.side === "STOP" ? "selected" : ""}>STOP-LOSS</option>
+              </select>
+
+              <div style="display:flex;align-items:center;gap:5px;">
+                <input type="number" step="0.01" min="0" class="input step-inp-shares" data-sidx="${idx}" value="${sh}" placeholder="${de ? "Stück" : "Shares"}" style="width:82px;font-family:'JetBrains Mono',monospace;" />
+                <div class="pct-quick-btns">
+                  <button type="button" class="pct-qbtn" data-sidx="${idx}" data-pct="0.25">25%</button>
+                  <button type="button" class="pct-qbtn" data-sidx="${idx}" data-pct="0.3333">33%</button>
+                  <button type="button" class="pct-qbtn" data-sidx="${idx}" data-pct="0.5">50%</button>
+                  <button type="button" class="pct-qbtn" data-sidx="${idx}" data-pct="1">100%</button>
+                </div>
+              </div>
+
+              <input type="number" step="0.01" min="0" class="input step-inp-price" data-sidx="${idx}" value="${tp}" placeholder="${de ? "Marke (€)" : "Target (€)"}" style="font-family:'JetBrains Mono',monospace;" />
+
+              <div class="plan-step-preview">
+                <span class="${distCls}"><strong>${fmtPct(dist)}</strong></span> · ${pnlTxt}
+              </div>
+
+              <label style="display:flex;align-items:center;gap:5px;font-size:11.5px;cursor:pointer;white-space:nowrap;">
+                <input type="checkbox" class="step-inp-placed" data-sidx="${idx}" ${st.order_placed ? "checked" : ""} />
+                <span>${de ? "Limit in TR aktiv" : "Order live"}</span>
+              </label>
+
+              <input type="text" class="input step-inp-note" data-sidx="${idx}" value="${escapeXml(st.note || "")}" placeholder="${de ? "Notiz (z.B. Vor $200 Wand)" : "Note (e.g. Pre-resistance)"}" />
+
+              <button type="button" class="btn btn-xs btn-ghost step-btn-remove" data-sidx="${idx}" title="Remove step">×</button>
+            </div>
+          `;
+        })
+        .join("")
+    : `<div class="muted" style="padding:6px 2px;">${de ? "Noch keine Marken eingetragen — klicke auf '+ Sell-Step', '+ Rebuy-Step' oder 'Auto-Zonen aus Chart'." : "No target steps yet — click '+ Sell Step', '+ Rebuy Step', or 'Auto-Fill from Chart'."}</div>`;
+
+  const summaryChips = [];
+  if (totSellSh > 0) {
+    const remSh = Math.max(0, Number((h.shares - totSellSh).toFixed(4)));
+    const avgExit = totSellVal / totSellSh;
+    const pCls = totSellPnl >= 0 ? "text-success" : "text-danger";
+    summaryChips.push(
+      `<span class="metric-chip">${de ? "Verkauf" : "Sell"}: <strong>${Number(totSellSh.toFixed(2))} / ${h.shares} Stk.</strong> (${de ? "Rest-Hold" : "Keep"}: ${remSh})</span>`,
+      `<span class="metric-chip">Ø Exit: <strong>${fmtEur(avgExit)}</strong></span>`,
+      `<span class="metric-chip">${de ? "Erlös" : "Proceeds"}: <strong>${fmtEur(totSellVal)}</strong> (<strong class="${pCls}">${fmtEur(totSellPnl, true)}</strong>)</span>`
+    );
+  }
+  if (totBuySh > 0) {
+    const newTotSh = h.shares + totBuySh;
+    const newBuyIn = newTotSh > 0 ? (h.invested_eur + totBuyVal) / newTotSh : 0;
+    summaryChips.push(
+      `<span class="metric-chip">${de ? "Nachkauf" : "Rebuy"}: <strong>+${Number(totBuySh.toFixed(2))} Stk.</strong> (${fmtEur(totBuyVal)})</span>`,
+      `<span class="metric-chip">${de ? "Neuer Ø Buy-In" : "New Avg Buy-In"}: <strong>${fmtEur(newBuyIn)}</strong></span>`
+    );
+  }
+
+  return `
+    <tr class="plan-editor-tr" data-editor-isin="${h.isin}">
+      <td colspan="10">
+        <div class="plan-editor-box">
+          <div class="plan-editor-head">
+            <div>
+              <strong>${h.name} (${h.display_symbol || h.ticker})</strong>
+              <span class="muted" style="margin-left:8px;">
+                ${de ? "Bestand" : "Owned"}: <strong>${h.shares} Stk.</strong> · Buy-In: <strong>${fmtEur(h.buy_in_eur)}</strong> · ${de ? "Aktuell" : "Live"}: <strong>${fmtEur(curP)}</strong>
+              </span>
+            </div>
+            <div class="plan-editor-tools">
+              <button type="button" class="btn btn-xs btn-ghost" id="btnAddSellStep">+ Sell-Step</button>
+              <button type="button" class="btn btn-xs btn-ghost" id="btnAddBuyStep">+ Buy / Rebuy-Step</button>
+              <button type="button" class="btn btn-xs btn-ghost" id="btnAddStopStep">+ Stop-Loss</button>
+              <button type="button" class="btn btn-xs btn-accent" id="btnAutoChartSteps">${de ? "Auto-Zonen aus Chart laden" : "Auto-Fill from Chart S/R"}</button>
+            </div>
+          </div>
+
+          <div class="plan-steps-list">
+            ${stepRowsHtml}
+          </div>
+
+          <div class="plan-editor-foot">
+            <div class="plan-summary-metrics">
+              ${summaryChips.join("")}
+              <input type="text" id="inpPlanNotes" class="input" style="width:260px;" value="${escapeXml(dp.notes)}" placeholder="${de ? "Strategie-Notiz (z.B. 50% Langfrist halten)" : "Strategy note (e.g. Keep 50% core)"}" />
+            </div>
+            <div style="display:flex;gap:7px;">
+              <button type="button" class="btn btn-sm btn-ghost" id="btnResetPlanHold">${de ? "Auf Hold zurücksetzen" : "Reset to Hold"}</button>
+              <button type="button" class="btn btn-sm btn-ghost" id="btnCancelPlanEdit">${de ? "Schließen" : "Close"}</button>
+              <button type="button" class="btn btn-sm btn-primary" id="btnSavePlanSteps">${de ? "Marken & Plan speichern" : "Save Plan & Steps"}</button>
+            </div>
+          </div>
+        </div>
+      </td>
+    </tr>
+  `;
+}
+
 function renderDepotFullTable() {
   const tbody = document.getElementById("depotFullTableBody");
   if (!tbody) return;
+  const de = state.lang === "de";
+
+  const fltPlannedBtn = document.querySelector('#depotFilterPills [data-pfilter="PLANNED"]');
+  if (fltPlannedBtn && state.portfolio) {
+    const cnt = state.portfolio.active_plans_count || 0;
+    fltPlannedBtn.textContent = `${t("fltPlanned")}${cnt > 0 ? ` (${cnt})` : ""}`;
+  }
 
   document.querySelectorAll(".depot-table th.sortable").forEach((th) => {
     const isAct = th.dataset.sort === state.depotSortCol;
@@ -1003,7 +1189,21 @@ function renderDepotFullTable() {
       const totCls = h.pnl_eur >= 0 ? "text-success" : "text-danger";
       const checked = state.simSelectedIsins.has(h.isin) ? "checked" : "";
       const barW = Math.min(100, Math.max(3, h.weight_pct * 4.5));
-      return `
+      const pAct = h.plan_action || "HOLD";
+      const steps = h.plan_steps || [];
+      const isOpen = state.expandedPlanIsin === h.isin;
+
+      const stepPillsHtml = steps
+        .map((st, idx) => {
+          const prefix = st.side === "SELL" ? `S${idx + 1}` : (st.side === "BUY" ? `B${idx + 1}` : "SL");
+          const trigCls = st.triggered ? "is-triggered" : (st.near_trigger ? "is-near" : "");
+          const checkMark = st.order_placed ? " ✓" : "";
+          const tip = `${st.side} ${st.shares} Stk. @ ${fmtEur(st.target_price_eur)} (${fmtPct(st.distance_pct)})${st.note ? " — " + st.note : ""}`;
+          return `<span class="step-pill side-${st.side} ${trigCls}" title="${escapeXml(tip)}">${prefix}: ${st.shares}× @ ${st.target_price_eur.toFixed(2)}€ (${fmtPct(st.distance_pct)})${checkMark}</span>`;
+        })
+        .join("");
+
+      const mainTr = `
         <tr>
           <td><input type="checkbox" class="chk-sim-row" data-isin="${h.isin}" ${checked} /></td>
           <td>
@@ -1031,10 +1231,21 @@ function renderDepotFullTable() {
           </td>
           <td class="num ${totCls}">
             <div><strong>${fmtEur(h.pnl_eur, true)}</strong></div>
-            <div style="font-size:11px;">${fmtPct(h.pnl_pct)}</div>
+            <div style="font-size:11px;">${fmtPct(h.pnl_pct)}${h.dividends_eur > 0 ? ` · <span class="text-success">Div +${h.dividends_eur.toFixed(0)}€</span>` : ""}</div>
           </td>
-          <td class="num ${h.dividends_eur > 0 ? "text-success" : "muted"}">
-            ${h.dividends_eur > 0 ? "+" + fmtEur(h.dividends_eur) : "0,00 €"}
+          <td>
+            <div class="plan-cell-top">
+              <select class="plan-select mode-${pAct}" data-isin="${h.isin}" data-ticker="${h.ticker}">
+                <option value="HOLD" ${pAct === "HOLD" ? "selected" : ""}>${de ? "Hold (Halten)" : "Hold (Core)"}</option>
+                <option value="SELL" ${pAct === "SELL" ? "selected" : ""}>${de ? "Sell (Verkauf / Steps)" : "Sell (Exit / Steps)"}</option>
+                <option value="REBUY" ${pAct === "REBUY" ? "selected" : ""}>${de ? "Rebuy / Buy (Steps)" : "Rebuy / Buy (Steps)"}</option>
+                <option value="SELL_REBUY" ${pAct === "SELL_REBUY" ? "selected" : ""}>Sell ⇄ Rebuy</option>
+              </select>
+              <button type="button" class="btn btn-xs ${isOpen ? "btn-primary" : "btn-ghost"} btn-toggle-steps" data-isin="${h.isin}">
+                ${steps.length ? `${de ? "Marken" : "Steps"} (${steps.length})` : `+ ${de ? "Marken" : "Steps"}`}
+              </button>
+            </div>
+            ${stepPillsHtml ? `<div class="step-pills-wrap">${stepPillsHtml}</div>` : (h.plan_notes ? `<div class="sec-cell-sub">${escapeXml(h.plan_notes)}</div>` : "")}
           </td>
           <td>
             <div class="row-actions">
@@ -1046,6 +1257,8 @@ function renderDepotFullTable() {
           </td>
         </tr>
       `;
+
+      return isOpen ? mainTr + buildPlanEditorRowHtml(h) : mainTr;
     })
     .join("");
 
@@ -1056,6 +1269,214 @@ function renderDepotFullTable() {
       renderSimulatorBar();
     });
   });
+
+  // Strategy Dropdown change (Hold / Sell / Rebuy / Sell ⇄ Rebuy)
+  tbody.querySelectorAll(".plan-select").forEach((sel) => {
+    sel.addEventListener("change", async () => {
+      const isin = sel.dataset.isin;
+      const ticker = sel.dataset.ticker;
+      const newAction = sel.value;
+      await fetch(`/api/portfolio/plan/${encodeURIComponent(isin)}/action`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: newAction, ticker }),
+      });
+      const h = state.portfolio.holdings.find((x) => x.isin === isin);
+      if (h) h.plan_action = newAction;
+      if (newAction !== "HOLD" && h && (!h.plan_steps || !h.plan_steps.length)) {
+        state.expandedPlanIsin = isin;
+        initDraftPlanForHolding(h, newAction);
+      } else if (state.expandedPlanIsin === isin && state.draftPlan) {
+        state.draftPlan.action = newAction;
+      }
+      await loadPortfolio();
+    });
+  });
+
+  // Toggle Inline Multi-Step Target Editor
+  tbody.querySelectorAll(".btn-toggle-steps").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const isin = btn.dataset.isin;
+      if (state.expandedPlanIsin === isin) {
+        state.expandedPlanIsin = null;
+        state.draftPlan = null;
+      } else {
+        const h = state.portfolio.holdings.find((x) => x.isin === isin);
+        if (!h) return;
+        state.expandedPlanIsin = isin;
+        initDraftPlanForHolding(h);
+      }
+      renderDepotFullTable();
+    });
+  });
+
+  // Bind events inside open Step-Editor Row
+  if (state.expandedPlanIsin && state.draftPlan) {
+    const activeH = state.portfolio.holdings.find((x) => x.isin === state.expandedPlanIsin);
+    const dp = state.draftPlan;
+    const baseP = activeH ? (activeH.current_price_eur > 0 ? activeH.current_price_eur : activeH.buy_in_eur) : 100;
+
+    const syncInputsToDraft = () => {
+      const noteEl = document.getElementById("inpPlanNotes");
+      if (noteEl) dp.notes = noteEl.value;
+      tbody.querySelectorAll(".plan-step-row").forEach((rEl) => {
+        const i = Number(rEl.dataset.sidx);
+        if (!dp.steps[i]) return;
+        dp.steps[i].side = rEl.querySelector(".step-inp-side").value;
+        dp.steps[i].shares = parseFloat(rEl.querySelector(".step-inp-shares").value || "0");
+        dp.steps[i].target_price_eur = parseFloat(rEl.querySelector(".step-inp-price").value || "0");
+        dp.steps[i].order_placed = rEl.querySelector(".step-inp-placed").checked;
+        dp.steps[i].note = rEl.querySelector(".step-inp-note").value;
+      });
+    };
+
+    tbody.querySelectorAll(".step-inp-side, .step-inp-shares, .step-inp-price, .step-inp-placed, .step-inp-note").forEach((inp) => {
+      inp.addEventListener("change", () => {
+        syncInputsToDraft();
+        renderDepotFullTable();
+      });
+    });
+
+    tbody.querySelectorAll(".pct-qbtn").forEach((qb) => {
+      qb.addEventListener("click", () => {
+        syncInputsToDraft();
+        const i = Number(qb.dataset.sidx);
+        const pct = parseFloat(qb.dataset.pct);
+        if (activeH && dp.steps[i]) {
+          dp.steps[i].shares = pct >= 0.99 ? activeH.shares : Math.max(1, Math.round(activeH.shares * pct * 100) / 100);
+          renderDepotFullTable();
+        }
+      });
+    });
+
+    tbody.querySelectorAll(".step-btn-remove").forEach((rb) => {
+      rb.addEventListener("click", () => {
+        syncInputsToDraft();
+        dp.steps.splice(Number(rb.dataset.sidx), 1);
+        renderDepotFullTable();
+      });
+    });
+
+    document.getElementById("btnAddSellStep")?.addEventListener("click", () => {
+      syncInputsToDraft();
+      const mult = 1.10 + dp.steps.filter((s) => s.side === "SELL").length * 0.10;
+      const defSh = activeH ? Math.max(1, Math.round(activeH.shares * 0.25 * 100) / 100) : 10;
+      if (dp.action === "HOLD") dp.action = "SELL";
+      dp.steps.push({ side: "SELL", shares: defSh, target_price_eur: Number((baseP * mult).toFixed(2)), order_placed: false, note: `Sell Step ${dp.steps.length + 1}` });
+      renderDepotFullTable();
+    });
+
+    document.getElementById("btnAddBuyStep")?.addEventListener("click", () => {
+      syncInputsToDraft();
+      const mult = 0.93 - dp.steps.filter((s) => s.side === "BUY").length * 0.06;
+      const defSh = activeH ? Math.max(1, Math.round(activeH.shares * 0.25 * 100) / 100) : 10;
+      if (dp.action === "HOLD") dp.action = "REBUY";
+      else if (dp.action === "SELL") dp.action = "SELL_REBUY";
+      dp.steps.push({ side: "BUY", shares: defSh, target_price_eur: Number((baseP * Math.max(0.5, mult)).toFixed(2)), order_placed: false, note: `Rebuy Step ${dp.steps.length + 1}` });
+      renderDepotFullTable();
+    });
+
+    document.getElementById("btnAddStopStep")?.addEventListener("click", () => {
+      syncInputsToDraft();
+      const defSh = activeH ? activeH.shares : 10;
+      dp.steps.push({ side: "STOP", shares: defSh, target_price_eur: Number((baseP * 0.90).toFixed(2)), order_placed: false, note: "Stop-Loss" });
+      renderDepotFullTable();
+    });
+
+    document.getElementById("btnAutoChartSteps")?.addEventListener("click", async (ev) => {
+      if (!activeH) return;
+      syncInputsToDraft();
+      const btnEl = ev.currentTarget;
+      btnEl.disabled = true;
+      try {
+        const r = await fetch(`/api/ticker/${encodeURIComponent(activeH.ticker)}?currency_mode=EUR&strategy=position`);
+        if (!r.ok) return;
+        const ta = await r.json();
+        const newSteps = [];
+        const wantSell = dp.action === "SELL" || dp.action === "SELL_REBUY" || dp.action === "HOLD";
+        const wantBuy = dp.action === "REBUY" || dp.action === "SELL_REBUY";
+
+        if (wantSell && ta.resistances && ta.resistances.length) {
+          const resList = ta.resistances.slice(0, 3);
+          const sellPool = Math.max(1, Math.round(activeH.shares * 0.5));
+          const perStep = Math.max(1, Math.floor(sellPool / resList.length));
+          resList.forEach((rz, idx) => {
+            const qty = idx === resList.length - 1 ? Math.max(1, sellPool - perStep * idx) : perStep;
+            newSteps.push({
+              side: "SELL",
+              shares: qty,
+              target_price_eur: Number((rz.zone_low * 0.996).toFixed(2)),
+              order_placed: false,
+              note: `Front-Run Widerstand ${idx + 1} (${rz.strength_score}%)`,
+            });
+          });
+          if (dp.action === "HOLD") dp.action = "SELL";
+        }
+
+        if (wantBuy && ta.buy_zones && ta.buy_zones.length) {
+          ta.buy_zones.slice(0, 2).forEach((bz) => {
+            newSteps.push({
+              side: "BUY",
+              shares: Math.max(1, Math.round(activeH.shares * 0.25)),
+              target_price_eur: Number(bz.entry_price.toFixed(2)),
+              order_placed: false,
+              note: `Kaufzone ${bz.rank} (CRV ${bz.rr_ratio.toFixed(1)}:1)`,
+            });
+          });
+        }
+
+        if (newSteps.length) {
+          dp.steps = newSteps;
+          renderDepotFullTable();
+        }
+      } finally {
+        btnEl.disabled = false;
+      }
+    });
+
+    document.getElementById("btnCancelPlanEdit")?.addEventListener("click", () => {
+      state.expandedPlanIsin = null;
+      state.draftPlan = null;
+      renderDepotFullTable();
+    });
+
+    document.getElementById("btnResetPlanHold")?.addEventListener("click", async () => {
+      await fetch(`/api/portfolio/plan/${encodeURIComponent(dp.isin)}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ticker: dp.ticker, action: "HOLD", notes: "", steps: [] }),
+      });
+      state.expandedPlanIsin = null;
+      state.draftPlan = null;
+      await loadPortfolio();
+    });
+
+    document.getElementById("btnSavePlanSteps")?.addEventListener("click", async () => {
+      syncInputsToDraft();
+      const autoAction = dp.action === "HOLD" && dp.steps.length
+        ? (dp.steps.some((s) => s.side === "SELL") && dp.steps.some((s) => s.side === "BUY")
+            ? "SELL_REBUY"
+            : (dp.steps.some((s) => s.side === "BUY") ? "REBUY" : "SELL"))
+        : dp.action;
+
+      await fetch(`/api/portfolio/plan/${encodeURIComponent(dp.isin)}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ticker: dp.ticker,
+          action: autoAction,
+          notes: dp.notes,
+          steps: dp.steps,
+        }),
+      });
+      state.expandedPlanIsin = null;
+      state.draftPlan = null;
+      await loadPortfolio();
+      if (state.selectedSymbol && activeH && state.selectedSymbol.toUpperCase() === activeH.ticker.toUpperCase()) {
+        await loadTicker(state.selectedSymbol);
+      }
+    });
+  }
 
   tbody.querySelectorAll(".btn-open-chart").forEach((btn) => {
     btn.addEventListener("click", () => openSymbolInChartRadar(btn.dataset.sym));
@@ -1574,20 +1995,40 @@ function drawChartOverlays(analysis) {
   if (!analysis) return;
   const showFib = document.getElementById("chkFib").checked;
 
-  // 1. Personal FIFO Buy-In Line (stands out cleanly without 15 competing lines!)
-  if (analysis.holding && analysis.holding.buy_in_eur > 0) {
+  // 1. Personal FIFO Buy-In Line + Personal Planned Sell/Rebuy/Stop Step Lines!
+  if (analysis.holding) {
     const h = analysis.holding;
-    const pSign = h.pnl_pct >= 0 ? "+" : "";
-    priceLines.push(
-      candleSeries.createPriceLine({
-        price: h.buy_in_eur,
-        color: "#eab308",
-        lineWidth: 2,
-        lineStyle: LightweightCharts.LineStyle.Solid,
-        axisLabelVisible: true,
-        title: `${t("lineBuyIn")} (${pSign}${h.pnl_pct.toFixed(1)}%)`,
-      })
-    );
+    if (h.buy_in_eur > 0) {
+      const pSign = h.pnl_pct >= 0 ? "+" : "";
+      priceLines.push(
+        candleSeries.createPriceLine({
+          price: h.buy_in_eur,
+          color: "#eab308",
+          lineWidth: 2,
+          lineStyle: LightweightCharts.LineStyle.Solid,
+          axisLabelVisible: true,
+          title: `${t("lineBuyIn")} (${pSign}${h.pnl_pct.toFixed(1)}%)`,
+        })
+      );
+    }
+    (h.plan_steps || []).forEach((st, idx) => {
+      const pVal = st.display_target_price > 0 ? st.display_target_price : st.target_price_eur;
+      if (pVal <= 0) return;
+      const col = st.side === "SELL" ? "#f97316" : (st.side === "BUY" ? "#22d3ee" : "#ef4444");
+      const tag = st.side === "SELL"
+        ? `SELL #${idx + 1} (${st.shares}×)`
+        : (st.side === "BUY" ? `REBUY #${idx + 1} (${st.shares}×)` : `STOP (${st.shares}×)`);
+      priceLines.push(
+        candleSeries.createPriceLine({
+          price: pVal,
+          color: col,
+          lineWidth: 2,
+          lineStyle: st.order_placed ? LightweightCharts.LineStyle.Solid : LightweightCharts.LineStyle.Dashed,
+          axisLabelVisible: true,
+          title: `${tag}${st.order_placed ? " ✓" : ""}`,
+        })
+      );
+    });
   }
 
   // 2. Optional Auto-Fibonacci Retracement Levels

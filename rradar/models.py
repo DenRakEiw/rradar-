@@ -6,6 +6,8 @@ from pydantic import BaseModel, Field
 StrategyMode = Literal["swing", "position", "longterm"]
 BuyZoneStatus = Literal["IN_ZONE", "APPROACHING", "LIMIT_WAIT"]
 CurrencyMode = Literal["NATIVE", "EUR"]
+PlanAction = Literal["HOLD", "SELL", "REBUY", "SELL_REBUY"]
+PlanStepSide = Literal["SELL", "BUY", "STOP"]
 
 
 class BilingualText(BaseModel):
@@ -77,6 +79,22 @@ class TrendChannel(BaseModel):
     lower_line: list[LinePoint] = Field(default_factory=list)
 
 
+class PlanStep(BaseModel):
+    id: int | None = None
+    step_order: int = 1
+    side: PlanStepSide = "SELL"
+    shares: float
+    target_price_eur: float
+    display_target_price: float = 0.0
+    order_placed: bool = False
+    note: str = ""
+    distance_pct: float = 0.0
+    triggered: bool = False
+    near_trigger: bool = False
+    est_value_eur: float = 0.0
+    est_pnl_eur: float = 0.0
+
+
 class HoldingSnapshot(BaseModel):
     isin: str
     ticker: str
@@ -105,6 +123,9 @@ class HoldingSnapshot(BaseModel):
         default_factory=lambda: BilingualText(en="Global", de="Global")
     )
     signal_badge: str = "HOLD"
+    plan_action: PlanAction = "HOLD"
+    plan_notes: str = ""
+    plan_steps: list[PlanStep] = Field(default_factory=list)
 
 
 class AllocationSlice(BaseModel):
