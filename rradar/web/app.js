@@ -49,8 +49,8 @@ const I18N = {
     ccyNative: "Native",
     watchlistRadar: "Buy-Zone Radar",
     scanNow: "Scan",
-    presetLabel: "Preset Universe",
-    customTickersLabel: "Tickers (e.g. NVDA, SYM, 9880.HK, HOT.DE)",
+    presetLabel: "Preset Universe (13 Themes)",
+    customTickersLabel: "Tickers (e.g. NVDA, BYD, UBTECH, HOT.DE)",
     loadingScan: "Scanning potential buy zones...",
     srZones: "Zone Boxes",
     crvBoxToggle: "CRV Box",
@@ -188,8 +188,8 @@ const I18N = {
     ccyNative: "Orig.",
     watchlistRadar: "Kaufzonen-Radar",
     scanNow: "Scannen",
-    presetLabel: "Preset-Auswahl",
-    customTickersLabel: "Ticker (z. B. NVDA, SYM, 9880.HK, HOT.DE)",
+    presetLabel: "Preset-Auswahl (13 Themen)",
+    customTickersLabel: "Ticker (z. B. NVDA, BYD, UBTECH, HOT.DE)",
     loadingScan: "Scanne potentielle Kaufzonen...",
     srZones: "Zonen-Boxen",
     crvBoxToggle: "CRV-Box",
@@ -288,6 +288,7 @@ const state = {
   strategy: localStorage.getItem("rradar_strategy") || "swing",
   timeframe: localStorage.getItem("rradar_tf") || "1d",
   currencyMode: localStorage.getItem("rradar_ccy") || "EUR",
+  activePresetKey: localStorage.getItem("rradar_preset") || "robotics_ai",
   presets: {},
   portfolio: null,
   portfolioHistory: null,
@@ -438,6 +439,87 @@ function openSymbolInChartRadar(symbol) {
 /* ============================================================================
    PORTFOLIO DASHBOARD: KPIs, SVG DONUT PIE, CURVE, SQUARIFIED TREEMAP, TABLE
    ============================================================================ */
+function toInputAlias(holding) {
+  const map = { "1211.HK": "BYD", "9880.HK": "UBTECH" };
+  return map[holding.ticker] || holding.ticker;
+}
+
+function getCombinedPresets() {
+  const all = {};
+  const pf = state.portfolio;
+  if (pf && pf.holdings && pf.holdings.length) {
+    const valid = pf.holdings.filter((h) => h.ticker && h.ticker !== "FTCHQ" && h.current_price_eur > 0);
+    const cat = { en: "My Local Depot (SQLite)", de: "Mein lokales Depot (SQLite)" };
+    if (valid.length) {
+      all.local_depot_top = {
+        category: cat,
+        label: { en: `★ My Depot: Top ${Math.min(15, valid.length)} Holdings`, de: `★ Mein Depot: Top ${Math.min(15, valid.length)} Positionen` },
+        desc: { en: "Largest positions from your local gitignored SQLite portfolio", de: "Größte Positionen aus deiner lokalen SQLite-Datenbank" },
+        symbols: valid.slice(0, 15).map(toInputAlias),
+      };
+    }
+    const dips = valid.filter((h) => h.pnl_eur < 0);
+    if (dips.length) {
+      all.local_depot_dips = {
+        category: cat,
+        label: { en: `★ My Depot: Dip / Pullback Positions (${Math.min(15, dips.length)})`, de: `★ Mein Depot: Rote Nachkauf- / Dip-Werte (${Math.min(15, dips.length)})` },
+        desc: { en: "Holdings currently below your FIFO Buy-In", de: "Eigene Positionen unter Einstandskurs — Prüfung auf starke Kaufzonen" },
+        symbols: dips.slice(0, 15).map(toInputAlias),
+      };
+    }
+    const winners = valid.filter((h) => h.pnl_eur > 0);
+    if (winners.length) {
+      all.local_depot_winners = {
+        category: cat,
+        label: { en: `★ My Depot: Trend Winners (${Math.min(15, winners.length)})`, de: `★ Mein Depot: Grüne Trend-Gewinner (${Math.min(15, winners.length)})` },
+        desc: { en: "Profitable holdings — check overhead resistance / sell zones", de: "Positionen im Gewinn — Prüfung auf Trendkanal & obere Verkaufszonen" },
+        symbols: winners.slice(0, 15).map(toInputAlias),
+      };
+    }
+  }
+  Object.entries(state.presets || {}).forEach(([k, v]) => {
+    all[k] = v;
+  });
+  return all;
+}
+
+function populatePresetDropdown() {
+  const sel = document.getElementById("presetSelect");
+  const hint = document.getElementById("presetDescHint");
+  if (!sel) return;
+  const combined = getCombinedPresets();
+  const prevVal = sel.value || state.activePresetKey;
+  sel.innerHTML = "";
+
+  const groups = new Map();
+  Object.entries(combined).forEach(([key, val]) => {
+    const catName = val.category ? bi(val.category) : (state.lang === "de" ? "Themen" : "Themes");
+    if (!groups.has(catName)) groups.set(catName, []);
+    groups.get(catName).push([key, val]);
+  });
+
+  groups.forEach((entries, catName) => {
+    const og = document.createElement("optgroup");
+    og.label = catName;
+    entries.forEach(([key, val]) => {
+      const opt = document.createElement("option");
+      opt.value = key;
+      opt.textContent = `${bi(val.label)} (${val.symbols.length})`;
+      og.appendChild(opt);
+    });
+    sel.appendChild(og);
+  });
+
+  const targetKey = combined[prevVal] ? prevVal : (combined[state.activePresetKey] ? state.activePresetKey : Object.keys(combined)[0]);
+  if (targetKey) {
+    sel.value = targetKey;
+    state.activePresetKey = targetKey;
+    if (hint && combined[targetKey]?.desc) {
+      hint.textContent = bi(combined[targetKey].desc);
+    }
+  }
+}
+
 async function loadPortfolio() {
   const res = await fetch("/api/portfolio");
   if (!res.ok) return;
@@ -445,6 +527,7 @@ async function loadPortfolio() {
   state.portfolio = pf;
   document.getElementById("navDepotCount").textContent = String(pf.count || 0);
   document.getElementById("edCashEur").value = pf.cash_eur || 0;
+  populatePresetDropdown();
   renderPortfolioQuickTable();
   if (state.view === "depot") {
     renderDepotDashboard();
@@ -486,9 +569,11 @@ function renderPortfolioQuickTable() {
     .map((h) => {
       const cls = h.pnl_eur >= 0 ? "text-success" : "text-danger";
       const dCls = h.day_change_eur >= 0 ? "text-success" : "text-danger";
+      const disp = h.display_symbol || h.ticker;
+      const subSym = disp.toUpperCase() === h.name.toUpperCase() ? (disp !== h.ticker ? h.ticker : "") : disp;
       return `
         <tr class="pf-row-click" data-sym="${h.ticker}">
-          <td><strong>${h.name}</strong> <span class="muted">(${h.ticker})</span></td>
+          <td><strong>${h.name}</strong> ${subSym ? `<span class="muted">(${subSym})</span>` : ""}</td>
           <td>${h.shares}</td>
           <td>${fmtEur(h.buy_in_eur)}</td>
           <td>${h.current_price_eur > 0 ? fmtEur(h.current_price_eur) : "--"}</td>
@@ -814,11 +899,12 @@ function renderDepotTreemap() {
       const bg = heatColor(pct, state.heatmapMode);
       const showPct = w > 42 && h > 28;
       const fontSym = w > 85 && h > 52 ? 12.5 : (w > 50 ? 10.5 : 9);
-      const title = `${item.name} (${item.ticker})\nWert: ${fmtEur(item.market_value_eur)} (${item.weight_pct.toFixed(1)}%)\nHeute: ${fmtEur(item.day_change_eur, true)} (${fmtPct(item.day_change_pct)})\nGesamt: ${fmtEur(item.pnl_eur, true)} (${fmtPct(item.pnl_pct)})`;
+      const dispSym = item.display_symbol || item.ticker;
+      const title = `${item.name} (${dispSym}${dispSym !== item.ticker ? " / " + item.ticker : ""})\nWert: ${fmtEur(item.market_value_eur)} (${item.weight_pct.toFixed(1)}%)\nHeute: ${fmtEur(item.day_change_eur, true)} (${fmtPct(item.day_change_pct)})\nGesamt: ${fmtEur(item.pnl_eur, true)} (${fmtPct(item.pnl_pct)})`;
       return `
         <div class="tm-tile" data-sym="${item.ticker}" title="${title.replace(/"/g, "&quot;")}"
              style="left:${x.toFixed(1)}px;top:${y.toFixed(1)}px;width:${Math.max(w, 1).toFixed(1)}px;height:${Math.max(h, 1).toFixed(1)}px;background:${bg};">
-          <span class="tm-sym" style="font-size:${fontSym}px;">${item.ticker}</span>
+          <span class="tm-sym" style="font-size:${fontSym}px;">${dispSym}</span>
           ${showPct ? `<span class="tm-pct" style="font-size:${Math.max(fontSym - 1.5, 8.5)}px;">${fmtPct(pct)}</span>` : ""}
         </div>
       `;
@@ -926,7 +1012,7 @@ function renderDepotFullTable() {
               <span>${h.name}</span>
             </div>
             <div class="sec-cell-sub">
-              <strong>${h.ticker}</strong> · ${h.isin} · ${bi(h.sector)} · ${bi(h.region)}
+              <strong>${h.display_symbol || h.ticker}</strong>${h.display_symbol && h.display_symbol !== h.ticker ? ` <span class="muted">(${h.ticker})</span>` : ""} · ${h.isin} · ${bi(h.sector)} · ${bi(h.region)}
             </div>
           </td>
           <td class="num">${h.shares}</td>
@@ -1645,9 +1731,11 @@ function renderScanList() {
       row.best_zone_low && row.best_zone_high
         ? `KZ 1: ${fmtPrice(row.best_zone_low)}–${fmtPrice(row.best_zone_high, row.currency)}`
         : `Entry: ${fmtPrice(row.entry, row.currency)}`;
+    const dispSym = row.display_symbol || row.symbol;
+    const subCode = dispSym !== row.symbol ? `<span class="muted" style="font-weight:500;font-size:11px;margin-left:4px;">${row.symbol}</span>` : "";
     card.innerHTML = `
       <div class="scan-top">
-        <span class="scan-sym">${row.symbol}</span>
+        <span class="scan-sym">${dispSym}${subCode}</span>
         <span class="scan-rr ${badgeCls}">CRV ${zoneRr.toFixed(2)}:1</span>
       </div>
       <div class="scan-mid">
@@ -1672,8 +1760,9 @@ function renderTickerDetails(a, updateChartData = true) {
   clearRuler();
   const tk = a.ticket;
 
-  document.getElementById("activeSymbol").textContent = `${a.symbol} · ${a.exchange}`;
-  document.getElementById("activeName").textContent = a.name;
+  const dispMain = a.display_symbol || a.symbol;
+  document.getElementById("activeSymbol").textContent = `${dispMain} · ${a.exchange}`;
+  document.getElementById("activeName").textContent = dispMain !== a.symbol ? `${a.name} (${a.symbol})` : a.name;
 
   const regEl = document.getElementById("activeRegime");
   regEl.textContent = a.trend_regime;
@@ -1781,11 +1870,7 @@ function applyTranslations() {
   document.querySelectorAll(".tf-btn").forEach((b) => b.classList.toggle("active", b.dataset.tf === state.timeframe));
   document.querySelectorAll(".ccy-btn").forEach((b) => b.classList.toggle("active", b.dataset.ccy === state.currencyMode));
 
-  const sel = document.getElementById("presetSelect");
-  Array.from(sel.options).forEach((opt) => {
-    const p = state.presets[opt.value];
-    if (p) opt.textContent = bi(p.label);
-  });
+  populatePresetDropdown();
 
   renderScanList();
   renderPortfolioQuickTable();
@@ -1975,8 +2060,11 @@ function sendTopHoldingsToRadar() {
   const topSyms = state.portfolio.holdings
     .filter((h) => h.ticker && h.ticker !== "FTCHQ")
     .slice(0, 15)
-    .map((h) => h.ticker)
+    .map(toInputAlias)
     .join(", ");
+  state.activePresetKey = "local_depot_top";
+  localStorage.setItem("rradar_preset", "local_depot_top");
+  populatePresetDropdown();
   document.getElementById("symbolsInput").value = topSyms;
   switchView("radar");
   runWatchlistScan();
@@ -2059,24 +2147,25 @@ async function bootstrap() {
   if (status.alpaca_paper_enabled) document.getElementById("alpacaBox").classList.remove("hidden");
 
   const sel = document.getElementById("presetSelect");
-  Object.entries(state.presets).forEach(([key, val]) => {
-    const opt = document.createElement("option");
-    opt.value = key;
-    opt.textContent = bi(val.label);
-    sel.appendChild(opt);
-  });
+  populatePresetDropdown();
 
   const savedSymbols = localStorage.getItem("rradar_symbols");
   if (savedSymbols) {
-    document.getElementById("symbolsInput").value = savedSymbols;
+    document.getElementById("symbolsInput").value = savedSymbols.replace(/\b1211\.HK\b/gi, "BYD").replace(/\b9880\.HK\b/gi, "UBTECH");
   } else {
+    state.activePresetKey = "robotics_ai";
     sel.value = "robotics_ai";
     document.getElementById("symbolsInput").value = state.presets.robotics_ai.symbols.join(", ");
   }
 
   sel.addEventListener("change", () => {
-    const p = state.presets[sel.value];
+    const combined = getCombinedPresets();
+    const p = combined[sel.value];
     if (p) {
+      state.activePresetKey = sel.value;
+      localStorage.setItem("rradar_preset", sel.value);
+      const hint = document.getElementById("presetDescHint");
+      if (hint && p.desc) hint.textContent = bi(p.desc);
       document.getElementById("symbolsInput").value = p.symbols.join(", ");
       runWatchlistScan();
     }

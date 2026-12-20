@@ -80,6 +80,7 @@ class TrendChannel(BaseModel):
 class HoldingSnapshot(BaseModel):
     isin: str
     ticker: str
+    display_symbol: str = ""
     name: str
     asset_class: str = "STOCK"
     asset_type: Literal["STOCK", "ETF", "COMMODITY"] = "STOCK"
@@ -201,6 +202,7 @@ class NewsHeadline(BaseModel):
 
 class TickerAnalysis(BaseModel):
     symbol: str
+    display_symbol: str = ""
     name: str
     currency: str
     native_currency: str = "USD"
@@ -233,6 +235,7 @@ class TickerAnalysis(BaseModel):
 
 class ScanRow(BaseModel):
     symbol: str
+    display_symbol: str = ""
     name: str
     currency: str
     native_currency: str = "USD"

@@ -9,7 +9,7 @@ import numpy as np
 import pandas as pd
 import yfinance as yf
 
-from rradar.config import SETTINGS
+from rradar.config import SETTINGS, get_display_symbol, resolve_symbol_alias
 from rradar.providers.fx import get_fx_rate_to_eur
 
 _CACHE_LOCK = threading.Lock()
@@ -136,10 +136,15 @@ def fetch_quotes_batch(tickers: list[str], ttl_seconds: int = 120) -> dict[str, 
     Eliminates the >=30-bar chart constraint and handles weekend NaN rows cleanly.
     """
     cleaned: list[str] = []
+    alias_to_orig: dict[str, list[str]] = {}
     seen: set[str] = set()
     for raw in tickers:
-        s = (raw or "").strip().upper()
-        if s and s not in seen:
+        orig = (raw or "").strip().upper()
+        if not orig:
+            continue
+        s = resolve_symbol_alias(orig)
+        alias_to_orig.setdefault(s, []).append(orig)
+        if s not in seen:
             seen.add(s)
             cleaned.append(s)
 
@@ -221,9 +226,16 @@ def fetch_quotes_batch(tickers: list[str], ttl_seconds: int = 120) -> dict[str, 
                 }
 
             out[s] = q
+            for orig_alias in alias_to_orig.get(s, []):
+                out[orig_alias] = q
             if q["price_eur"] > 0:
                 with _CACHE_LOCK:
                     _QUOTE_CACHE[s] = (now, dict(q))
+
+    for s, orig_list in alias_to_orig.items():
+        if s in out:
+            for orig_alias in orig_list:
+                out[orig_alias] = out[s]
 
     return out
 
@@ -399,7 +411,7 @@ def fetch_ohlcv(
     period_override: str | None = None,
 ) -> tuple[pd.DataFrame, dict[str, Any]]:
     """Fetch OHLCV DataFrame + metadata for a symbol with thread-safe TTL caching."""
-    clean_sym = symbol.strip().upper()
+    clean_sym = resolve_symbol_alias(symbol)
     tf = timeframe.lower() if timeframe.lower() in TIMEFRAME_MAP else "1d"
     default_period, yf_interval = TIMEFRAME_MAP[tf]
     period = period_override or default_period
@@ -469,6 +481,7 @@ def fetch_ohlcv(
 
     meta = {
         "symbol": clean_sym,
+        "display_symbol": get_display_symbol(clean_sym),
         "name": str(short_name),
         "currency": currency,
         "exchange": exchange,

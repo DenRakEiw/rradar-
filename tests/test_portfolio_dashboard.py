@@ -78,3 +78,30 @@ def test_portfolio_overview_daily_pnl_allocations_cash_and_tax_shield(tmp_path: 
     exported = export_holdings_csv(db_path=db_file)
     assert "RWE.DE" in exported
     assert delete_holding("DE0007037129", db_path=db_file) is True
+
+
+def test_presets_clean_thematic_separation_and_byd_alias() -> None:
+    from rradar.config import WATCHLIST_PRESETS, get_display_symbol, resolve_symbol_alias
+
+    assert len(WATCHLIST_PRESETS) >= 13
+    assert resolve_symbol_alias("BYD") == "1211.HK"
+    assert resolve_symbol_alias("UBTECH") == "9880.HK"
+    assert get_display_symbol("1211.HK") == "BYD"
+    assert get_display_symbol("9880.HK") == "UBTECH"
+
+    # Robotics preset must be pure-play (no GOOGL/NVDA filler)
+    rob = WATCHLIST_PRESETS["robotics_ai"]["symbols"]
+    assert "GOOGL" not in rob
+    assert "NVDA" not in rob
+    assert "UBTECH" in rob
+
+    # China/Asia preset uses BYD directly without duplicate BABA+9988.HK
+    china = WATCHLIST_PRESETS["china_asia_tech"]["symbols"]
+    assert "BYD" in china
+    assert not ("BABA" in china and "9988.HK" in china)
+
+    for key, preset in WATCHLIST_PRESETS.items():
+        assert "category" in preset and "label" in preset and "desc" in preset
+        syms = preset["symbols"]
+        assert len(syms) >= 8, f"Preset {key} too small"
+        assert len(syms) == len(set(syms)), f"Duplicate symbols in {key}"

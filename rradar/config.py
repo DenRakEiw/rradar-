@@ -36,8 +36,83 @@ class Settings:
 
 SETTINGS = Settings()
 
+# Smart input aliases: typing "BYD" resolves to BYD Company (1211.HK) instead of Boyd Gaming (NYSE: BYD)
+SYMBOL_ALIASES: dict[str, str] = {
+    "BYD": "1211.HK",
+    "BYD.HK": "1211.HK",
+    "UBTECH": "9880.HK",
+    "TENCENT": "0700.HK",
+    "XIAOMI": "1810.HK",
+    "MEITUAN": "3690.HK",
+    "ALIBABA.HK": "9988.HK",
+    "BAIDU.HK": "9888.HK",
+    "SKHYNIX": "HY9H.F",
+    "RHEINMETALL": "RHM.DE",
+}
+
+# Clean human-readable display symbols for numeric HKEX codes and Xetra/European tickers
+SYMBOL_DISPLAY_NAMES: dict[str, str] = {
+    "1211.HK": "BYD",
+    "9880.HK": "UBTECH",
+    "9988.HK": "Alibaba",
+    "0700.HK": "Tencent",
+    "1810.HK": "Xiaomi",
+    "3690.HK": "Meituan",
+    "9888.HK": "Baidu",
+    "1072.HK": "Dongfang",
+    "HY9H.F": "SK Hynix",
+    "000660.KS": "SK Hynix",
+    "SPPW.DE": "MSCI World",
+    "MWRD.PA": "MSCI World (Amundi)",
+    "IS3N.DE": "MSCI EM",
+    "SXR8.DE": "S&P 500 ETF",
+    "SXRV.DE": "NASDAQ 100 ETF",
+    "VGWD.DE": "All-World Div",
+    "PPFB.DE": "Physical Gold",
+    "EWG2.SG": "Euwax Gold II",
+    "36B3.DE": "World Health",
+    "2B76.DE": "Robotics ETF",
+    "XAIX.DE": "AI & Big Data ETF",
+    "MUV2.DE": "Münchener Rück",
+    "HNR1.DE": "Hannover Rück",
+    "ALV.DE": "Allianz",
+    "RHM.DE": "Rheinmetall",
+    "HOT.DE": "Hochtief",
+    "DTE.DE": "Dt. Telekom",
+    "BEI.DE": "Beiersdorf",
+    "ADS.DE": "Adidas",
+    "SIE.DE": "Siemens",
+    "SAP.DE": "SAP",
+    "IFX.DE": "Infineon",
+    "RWE.DE": "RWE",
+    "AIXA.DE": "Aixtron",
+    "ABBN.SW": "ABB",
+    "ASML.AS": "ASML",
+    "MC.PA": "LVMH",
+    "OR.PA": "L'Oréal",
+    "SU.PA": "Schneider El.",
+    "AIR.PA": "Airbus",
+    "RMS.PA": "Hermès",
+    "RACE.MI": "Ferrari",
+    "BATS.L": "BAT",
+    "AZN.L": "AstraZeneca",
+    "SHEL.L": "Shell",
+}
+
+
+def resolve_symbol_alias(symbol: str) -> str:
+    clean = (symbol or "").strip().upper()
+    if clean == "BYD.US":
+        return "BYD"
+    return SYMBOL_ALIASES.get(clean, clean)
+
+
+def get_display_symbol(symbol: str) -> str:
+    clean = (symbol or "").strip().upper()
+    return SYMBOL_DISPLAY_NAMES.get(clean, clean)
+
+
 # Curated up-to-date OpenRouter models across Google Gemini, Anthropic Claude, and OpenAI
-# Users can also dynamically load live models from OpenRouter (/api/openrouter/models) or enter any custom slug.
 DEFAULT_OPENROUTER_MODELS: list[dict[str, str]] = [
     # Google Gemini
     {"id": "google/gemini-3.1-pro-preview", "provider": "Google", "label": "Gemini 3.1 Pro Preview"},
@@ -60,22 +135,126 @@ DEFAULT_OPENROUTER_MODELS: list[dict[str, str]] = [
     {"id": "openai/gpt-6-sol", "provider": "OpenAI", "label": "GPT-6 Sol (Reasoning)"},
 ]
 
-# Generic, public open-source watchlist presets (zero personal portfolio data)
+# 13 Thematically Pure, Live-Verified Open-Source Watchlist Presets (zero personal data)
 WATCHLIST_PRESETS: dict[str, dict] = {
+    # --- GROUP 1: TECH, AI & FRONTIER ---
     "us_tech": {
-        "label": {"en": "US Big Tech & Cloud", "de": "US Big Tech & Cloud"},
-        "symbols": ["NVDA", "GOOGL", "MSFT", "AMZN", "META", "AAPL", "AVGO", "NFLX"],
-    },
-    "robotics_ai": {
-        "label": {"en": "Robotics & Physical AI", "de": "Robotik & Physical AI"},
-        "symbols": ["SYM", "ISRG", "TER", "TSLA", "9880.HK", "ABBN.SW", "NVDA", "GOOGL"],
+        "category": {"en": "Tech, AI & Frontier", "de": "Tech, KI & Zukunft"},
+        "label": {"en": "Magnificent 7 & US Mega-Tech", "de": "Magnificent 7 & US Big Tech"},
+        "desc": {
+            "en": "Dominant US consumer & cloud hyperscale platforms",
+            "de": "Dominante US-Plattformen & Cloud-Hyperscaler",
+        },
+        "symbols": ["AAPL", "MSFT", "GOOGL", "AMZN", "META", "NVDA", "TSLA", "NFLX", "ORCL"],
     },
     "semiconductors": {
-        "label": {"en": "Global Semiconductors", "de": "Globale Halbleiter"},
-        "symbols": ["NVDA", "TSM", "AMD", "AVGO", "ASML", "AMAT", "ARM", "MU"],
+        "category": {"en": "Tech, AI & Frontier", "de": "Tech, KI & Zukunft"},
+        "label": {"en": "Semiconductors & Chip Equipment", "de": "Halbleiter & Chip-Ausrüster"},
+        "desc": {
+            "en": "Pure-play AI accelerators, foundries, memory & lithography equipment",
+            "de": "Reine KI-Chips, Foundries, Speicher & Lithografie-Maschinen",
+        },
+        "symbols": ["NVDA", "TSM", "AVGO", "AMD", "ASML", "AMAT", "LRCX", "KLAC", "ARM", "MU", "QCOM", "MRVL"],
     },
+    "ai_cloud_cyber": {
+        "category": {"en": "Tech, AI & Frontier", "de": "Tech, KI & Zukunft"},
+        "label": {"en": "AI Software, Cloud & Cybersecurity", "de": "KI-Software, Cloud & Cybersecurity"},
+        "desc": {
+            "en": "Enterprise AI platforms, cloud data infrastructure & zero-trust security",
+            "de": "Enterprise-KI, Cloud-Datenbanken & Cybersecurity-Marktführer",
+        },
+        "symbols": ["PLTR", "NOW", "CRWD", "PANW", "ANET", "SNOW", "DDOG", "NET", "CRM", "MDB"],
+    },
+    "ai_power_infra": {
+        "category": {"en": "Tech, AI & Frontier", "de": "Tech, KI & Zukunft"},
+        "label": {"en": "AI Data Centers, Grid & Nuclear", "de": "KI-Rechenzentren, Stromnetz & Nuklear"},
+        "desc": {
+            "en": "Liquid cooling, nuclear baseload power, transformers & GPU cloud infra",
+            "de": "Flüssigkühlung, Atomstrom-Versorger, Trafos & GPU-Rechenzentren",
+        },
+        "symbols": ["VRT", "CEG", "VST", "GEV", "ETN", "PWR", "DELL", "CRWV", "EQIX", "NEE"],
+    },
+    "robotics_ai": {
+        "category": {"en": "Tech, AI & Frontier", "de": "Tech, KI & Zukunft"},
+        "label": {"en": "Robotics, Humanoids & Automation", "de": "Robotik, Humanoide & Automation"},
+        "desc": {
+            "en": "Pure-play surgical, warehouse, industrial & humanoid robotics + LiDAR vision",
+            "de": "Reine OP-, Lager-, Industrie- & Humanoid-Robotik + Machine Vision / LiDAR",
+        },
+        "symbols": ["ISRG", "SYM", "UBTECH", "ROK", "TER", "ABBN.SW", "CGNX", "ZBRA", "HSAI", "SERV"],
+    },
+    "space_defense": {
+        "category": {"en": "Tech, AI & Frontier", "de": "Tech, KI & Zukunft"},
+        "label": {"en": "Space, Defense & Next-Gen Tech", "de": "Raumfahrt, Rüstung & Next-Gen"},
+        "desc": {
+            "en": "Orbital launch, satellite constellations, European/US defense & quantum",
+            "de": "Raketen, Satelliten-Netze, Luftfahrt/Rüstung & Quantencomputing",
+        },
+        "symbols": ["RKLB", "ASTS", "RHM.DE", "AXON", "GE", "LMT", "RTX", "AIR.PA", "IONQ", "JOBY"],
+    },
+    # --- GROUP 2: REGIONS & INDICES ---
+    "dax_germany": {
+        "category": {"en": "Regions & Indices", "de": "Regionen & Indizes"},
+        "label": {"en": "DAX 40 & German Champions (.DE)", "de": "DAX 40 & Deutsche Champions (.DE)"},
+        "desc": {
+            "en": "Leading German Xetra blue chips & industrial exporters in native EUR",
+            "de": "Führende deutsche Xetra-Schwergewichte direkt in Original-EUR",
+        },
+        "symbols": ["SAP.DE", "SIE.DE", "ALV.DE", "MUV2.DE", "DTE.DE", "RHM.DE", "IFX.DE", "ADS.DE", "RWE.DE", "HOT.DE"],
+    },
+    "europe_leaders": {
+        "category": {"en": "Regions & Indices", "de": "Regionen & Indizes"},
+        "label": {"en": "European Blue Chips (GRANOLAS)", "de": "Europäische Blue Chips (GRANOLAS)"},
+        "desc": {
+            "en": "Europe's highest-margin global luxury, semiconductor, pharma & energy giants",
+            "de": "Europas margenstärkste Weltmarktführer (Luxus, Halbleiter, Pharma, Industrie)",
+        },
+        "symbols": ["ASML.AS", "MC.PA", "OR.PA", "SU.PA", "AIR.PA", "RMS.PA", "RACE.MI", "NVO", "AZN.L", "SHEL.L"],
+    },
+    "china_asia_tech": {
+        "category": {"en": "Regions & Indices", "de": "Regionen & Indizes"},
+        "label": {"en": "China & Asia Tech / EV Leaders", "de": "China & Asien Tech / E-Auto (inkl. BYD)"},
+        "desc": {
+            "en": "Major Chinese & Asian internet ecosystems, e-commerce & EV manufacturers",
+            "de": "Führende E-Auto-, Cloud- & Plattform-Champions aus China/Hongkong",
+        },
+        "symbols": ["BYD", "9988.HK", "0700.HK", "1810.HK", "3690.HK", "PDD", "JD", "NTES", "9888.HK"],
+    },
+    # --- GROUP 3: STRATEGY, MOATS, DIVIDENDS & ETFS ---
     "global_moats": {
-        "label": {"en": "Global Moats & Compounders", "de": "Globale Burggräben & Substanz"},
-        "symbols": ["BRK-B", "MUV2.DE", "SAP.DE", "SIE.DE", "HOT.DE", "COST", "V", "UNH"],
+        "category": {"en": "Quality, Dividends & ETFs", "de": "Qualität, Dividenden & ETFs"},
+        "label": {"en": "Buffett / Munger Wide-Moat Quality", "de": "Buffett / Munger Burggraben-Qualität"},
+        "desc": {
+            "en": "High-ROIC tollbooth monopolies, payment networks, ratings & reinsurance",
+            "de": "Monopolartige Mautstellen, Zahlungsnetzwerke, Rating-Agenturen & Rückversicherer",
+        },
+        "symbols": ["BRK-B", "V", "MA", "COST", "SPGI", "MCO", "BKNG", "LIN", "MSFT", "MUV2.DE"],
+    },
+    "dividend_staples": {
+        "category": {"en": "Quality, Dividends & ETFs", "de": "Qualität, Dividenden & ETFs"},
+        "label": {"en": "Dividend Aristocrats & Staples", "de": "Dividenden-Aristokraten & Basiskonsum"},
+        "desc": {
+            "en": "Recession-resilient dividend compounders, beverages, REITs & household brands",
+            "de": "Krisenfeste Dividendenzahler, Getränke, Basiskonsum & monatlicher REIT",
+        },
+        "symbols": ["KO", "PEP", "MCD", "PG", "JNJ", "ABBV", "WMT", "MDLZ", "CL", "O"],
+    },
+    "healthcare_biotech": {
+        "category": {"en": "Quality, Dividends & ETFs", "de": "Qualität, Dividenden & ETFs"},
+        "label": {"en": "Pharma, GLP-1 & MedTech", "de": "Pharma, GLP-1 & Medizintechnik"},
+        "desc": {
+            "en": "Obesity/GLP-1 leaders, robotic surgery, life-science tools & biotech",
+            "de": "GLP-1-Marktführer, OP-Robotik, Labor-Ausrüster & profitable Biotech-Konzerne",
+        },
+        "symbols": ["LLY", "NVO", "ISRG", "VRTX", "REGN", "TMO", "SYK", "UNH", "ABT", "AMGN"],
+    },
+    "ucits_etfs_eur": {
+        "category": {"en": "Quality, Dividends & ETFs", "de": "Qualität, Dividenden & ETFs"},
+        "label": {"en": "Core & Thematic UCITS ETFs (EUR)", "de": "Welt-, Themen- & Gold-ETFs (Xetra EUR)"},
+        "desc": {
+            "en": "European Xetra UCITS ETFs & Physical Gold for long-term core pullbacks",
+            "de": "Direkt auf Trade Republic / Xetra handelbare Basis-, KI-, Robotik- & Gold-ETFs",
+        },
+        "symbols": ["SPPW.DE", "IS3N.DE", "SXR8.DE", "SXRV.DE", "VGWD.DE", "XAIX.DE", "2B76.DE", "PPFB.DE"],
     },
 }

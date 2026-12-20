@@ -12,7 +12,7 @@ from fastapi.staticfiles import StaticFiles
 from rradar import __version__
 from rradar.ai.analyst import fetch_openrouter_models, run_ai_catalyst_check
 from rradar.ai.guardrails import build_guardrails
-from rradar.config import SETTINGS, WATCHLIST_PRESETS
+from rradar.config import SETTINGS, WATCHLIST_PRESETS, get_display_symbol, resolve_symbol_alias
 from rradar.engine.backtester import run_walk_forward_backtest
 from rradar.engine.buy_zones import detect_potential_buy_zones
 from rradar.engine.indicators import (
@@ -225,6 +225,7 @@ def build_ticker_analysis(
         holding_snap = HoldingSnapshot(
             isin=raw_hold["isin"],
             ticker=raw_hold["ticker"],
+            display_symbol=get_display_symbol(raw_hold["ticker"]),
             name=raw_hold["name"],
             asset_class=raw_hold["asset_class"],
             shares=raw_hold["shares"],
@@ -264,6 +265,7 @@ def build_ticker_analysis(
 
     return TickerAnalysis(
         symbol=meta["symbol"],
+        display_symbol=meta.get("display_symbol") or get_display_symbol(meta["symbol"]),
         name=meta["name"],
         currency=display_ccy,
         native_currency=native_ccy,
@@ -308,7 +310,7 @@ def scan_symbols_internal(
     sym_list = []
     seen = set()
     for raw in symbols.split(","):
-        s = raw.strip().upper()
+        s = resolve_symbol_alias(raw)
         if s and s not in seen:
             seen.add(s)
             sym_list.append(s)
@@ -334,6 +336,7 @@ def scan_symbols_internal(
             bz1 = a.buy_zones[0] if a.buy_zones else None
             return ScanRow(
                 symbol=a.symbol,
+                display_symbol=a.display_symbol or get_display_symbol(a.symbol),
                 name=a.name,
                 currency=a.currency,
                 native_currency=a.native_currency,

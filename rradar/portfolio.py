@@ -10,6 +10,7 @@ from typing import Any, Literal
 
 import yfinance as yf
 
+from rradar.config import get_display_symbol, resolve_symbol_alias
 from rradar.models import AllocationSlice, BilingualText, HoldingSnapshot
 from rradar.providers.market_data import fetch_quotes_batch
 
@@ -639,12 +640,13 @@ def export_holdings_csv(db_path: Path | None = None) -> str:
 
 
 def get_holding_for_symbol(symbol: str, db_path: Path | None = None) -> dict[str, Any] | None:
-    clean = symbol.strip().upper()
+    clean = resolve_symbol_alias(symbol)
+    raw = symbol.strip().upper()
     conn = _get_conn(db_path)
     try:
         row = conn.execute(
-            "SELECT * FROM holdings WHERE UPPER(ticker) = ? OR UPPER(isin) = ? LIMIT 1",
-            (clean, clean),
+            "SELECT * FROM holdings WHERE UPPER(ticker) IN (?, ?) OR UPPER(isin) IN (?, ?) LIMIT 1",
+            (clean, raw, clean, raw),
         ).fetchone()
         return dict(row) if row else None
     finally:
@@ -814,6 +816,7 @@ def build_portfolio_overview(
             HoldingSnapshot(
                 isin=h["isin"],
                 ticker=sym,
+                display_symbol=get_display_symbol(sym),
                 name=h["name"],
                 asset_class=h["asset_class"],
                 asset_type=asset_type,
@@ -902,7 +905,9 @@ def build_portfolio_overview(
     for x in enriched:
         if x.market_value_eur <= 0:
             continue
-        _acc(pos_buckets, x.ticker, BilingualText(en=f"{x.name} ({x.ticker})", de=f"{x.name} ({x.ticker})"), x)
+        disp = x.display_symbol or x.ticker
+        pos_lbl = f"{x.name}" if disp.upper() == x.name.upper() else f"{x.name} ({disp})"
+        _acc(pos_buckets, x.ticker, BilingualText(en=pos_lbl, de=pos_lbl), x)
         _acc(cls_buckets, x.asset_type, cls_label_map[x.asset_type], x)
         _acc(sec_buckets, x.sector.en, x.sector, x)
         _acc(reg_buckets, x.region.en, x.region, x)
@@ -939,11 +944,11 @@ def build_portfolio_overview(
         "top3_concentration_pct": top3_pct,
         "mini_positions_count": mini_cnt,
         "best_day_mover": (
-            {"ticker": best_day.ticker, "name": best_day.name, "day_change_eur": best_day.day_change_eur, "day_change_pct": best_day.day_change_pct}
+            {"ticker": best_day.display_symbol or best_day.ticker, "raw_ticker": best_day.ticker, "name": best_day.name, "day_change_eur": best_day.day_change_eur, "day_change_pct": best_day.day_change_pct}
             if best_day else None
         ),
         "worst_day_mover": (
-            {"ticker": worst_day.ticker, "name": worst_day.name, "day_change_eur": worst_day.day_change_eur, "day_change_pct": worst_day.day_change_pct}
+            {"ticker": worst_day.display_symbol or worst_day.ticker, "raw_ticker": worst_day.ticker, "name": worst_day.name, "day_change_eur": worst_day.day_change_eur, "day_change_pct": worst_day.day_change_pct}
             if worst_day else None
         ),
         "allocations": {
