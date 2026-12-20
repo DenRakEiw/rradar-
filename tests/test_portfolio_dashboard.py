@@ -150,3 +150,89 @@ def test_holding_plan_multi_step_sell_rebuy_survives_csv_reimport(tmp_path: Path
     assert nv["plan_steps"][0]["est_pnl_eur"] == 25 * (170.0 - 120.0)
 
     update_holding_plan_action("US67066G1040", "HOLD", ticker="NVDA", db_path=db_file)
+
+
+def test_wishlist_schedule_inline_notes_and_alltime_dividends(tmp_path: Path) -> None:
+    from rradar.config import WATCHLIST_PRESETS, resolve_symbol_alias
+    from rradar.portfolio import (
+        delete_schedule_item,
+        delete_wishlist_item,
+        patch_schedule_item,
+        update_holding_plan_notes,
+        upsert_schedule_item,
+        upsert_wishlist_item,
+    )
+
+    assert "major_indices" in WATCHLIST_PRESETS
+    assert "nasdaq100_leaders" in WATCHLIST_PRESETS
+    assert "sp500_leaders" in WATCHLIST_PRESETS
+    assert "dow30_leaders" in WATCHLIST_PRESETS
+    assert resolve_symbol_alias("NASDAQ") == "^NDX"
+    assert resolve_symbol_alias("SP500") == "^GSPC"
+    assert resolve_symbol_alias("DOW") == "^DJI"
+
+    db_file = tmp_path / "v11_features.db"
+    # Synthetic TR transaction CSV where one dividend-paying stock was later completely sold
+    tr_csv = (
+        "date,category,type,symbol,name,asset_class,shares,price,amount,fee\n"
+        "2025-01-10,TRADING,BUY,US0000000001,Alpha Corp,STOCK,10,50.0,-501.0,-1.0\n"
+        "2025-05-10,CASH,DIVIDEND,US0000000001,Alpha Corp,STOCK,0,0,40.0,0\n"
+        "2025-09-10,TRADING,SELL,US0000000001,Alpha Corp,STOCK,-10,55.0,549.0,-1.0\n"
+        "2025-10-10,TRADING,BUY,US0000000002,Beta Tech,STOCK,5,100.0,-501.0,-1.0\n"
+        "2025-11-10,CASH,DIVIDEND,US0000000002,Beta Tech,STOCK,0,0,25.0,0\n"
+    )
+    imp = import_csv_to_sqlite(tr_csv, db_path=db_file)
+    assert imp["positions_imported"] == 1
+    assert imp["all_time_dividends_eur"] == 65.0
+
+    update_holding_plan_notes("US0000000002", "Welle A: Test inline comment", ticker="US0000000002", db_path=db_file)
+
+    upsert_wishlist_item(
+        symbol="UBTECH",
+        name="UBTECH Robotics",
+        intent="SPEC",
+        theme="Robotics",
+        target_budget_eur=2000.0,
+        zone1_low_eur=8.50,
+        zone1_high_eur=9.20,
+        limit1_eur=9.00,
+        stop_loss_eur=7.65,
+        target_sell_eur=13.50,
+        notes="10% Spec Slot",
+        db_path=db_file,
+    )
+
+    sc = upsert_schedule_item(
+        exec_date="2027-01-05",
+        time_window="09:15 Xetra",
+        wave="Welle A",
+        order_type="LIMIT_BUY",
+        symbol="UBTECH",
+        name="UBTECH Robotics",
+        shares=200,
+        target_price_eur=9.00,
+        stop_loss_eur=7.65,
+        notes="Schedule test",
+        db_path=db_file,
+    )
+    patch_schedule_item(sc["id"], status="ORDER_ACTIVE", db_path=db_file)
+
+    ov = build_portfolio_overview(
+        db_path=db_file,
+        quote_map_override={
+            "US0000000002": {"price_eur": 110.0, "prev_close_eur": 108.0, "day_change_pct": 1.85, "currency": "EUR"},
+            "9880.HK": {"price_eur": 9.10, "prev_close_eur": 9.00, "day_change_pct": 1.11, "currency": "HKD"},
+        },
+    )
+    assert ov["total_dividends_eur"] == 65.0
+    assert ov["open_holdings_dividends_eur"] == 25.0
+    assert ov["closed_holdings_dividends_eur"] == 40.0
+    assert ov["holdings"][0]["plan_notes"] == "Welle A: Test inline comment"
+    assert ov["wishlist_count"] == 1
+    assert ov["wishlist"][0]["z1_status"] == "IN_ZONE"
+    assert ov["wishlist"][0]["rr_est"] > 2.5
+    assert ov["schedule_count"] == 1
+    assert ov["schedule"][0]["status"] == "ORDER_ACTIVE"
+
+    assert delete_wishlist_item("9880.HK", db_path=db_file) is True
+    assert delete_schedule_item(sc["id"], db_path=db_file) is True

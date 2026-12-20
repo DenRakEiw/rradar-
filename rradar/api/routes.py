@@ -41,19 +41,27 @@ from rradar.models import (
     TickerAnalysis,
 )
 from rradar.portfolio import (
+    build_portfolio_news_and_briefing,
     build_portfolio_overview,
     clear_portfolio,
     delete_holding,
+    delete_schedule_item,
+    delete_wishlist_item,
     enrich_plan_steps,
     export_holdings_csv,
     get_holding_for_symbol,
     get_plans_map,
     import_csv_to_sqlite,
     list_holdings_raw,
+    list_wishlist_raw,
+    patch_schedule_item,
     save_holding_plan,
     set_cash_eur,
     update_holding_plan_action,
+    update_holding_plan_notes,
     upsert_holding_manual,
+    upsert_schedule_item,
+    upsert_wishlist_item,
 )
 from rradar.providers.alpaca_paper import (
     is_alpaca_configured,
@@ -105,8 +113,12 @@ def build_ticker_analysis(
     display_ccy = native_ccy
     fx_rate = 1.0
 
-    # Convert OHLC prices to EUR when Trade-Republic EUR mode is active
-    if currency_mode == "EUR" and native_ccy != "EUR":
+    # Convert OHLC prices to EUR when Trade-Republic EUR mode is active (skip index point tickers like ^NDX, ^GSPC, ^DJI)
+    is_index_points = meta["symbol"].startswith("^")
+    if is_index_points:
+        native_ccy = "PTS"
+        display_ccy = "PTS"
+    elif currency_mode == "EUR" and native_ccy != "EUR":
         fx_rate = get_fx_rate_to_eur(native_ccy)
         df_raw = df_raw.copy()
         for price_col in ("Open", "High", "Low", "Close"):
@@ -693,6 +705,195 @@ def api_patch_holding_plan_action(isin: str, body: dict[str, Any] = Body(...)) -
         return {"ok": True, **res}
     except Exception as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.patch("/api/portfolio/plan/{isin}/notes")
+def api_patch_holding_plan_notes(isin: str, body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    try:
+        res = update_holding_plan_notes(
+            isin=isin,
+            notes=str(body.get("notes") or ""),
+            ticker=str(body.get("ticker") or ""),
+        )
+        return {"ok": True, **res}
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+def _compute_auto_wishlist_zones_eur(symbol: str, strategy: StrategyMode = "position") -> dict[str, Any]:
+    ta = build_ticker_analysis(
+        symbol=symbol,
+        timeframe="1d",
+        strategy=strategy,
+        currency_mode="EUR",
+        include_news=False,
+        max_candles=0,
+    )
+    bz1 = ta.buy_zones[0] if ta.buy_zones else None
+    bz2 = ta.buy_zones[1] if len(ta.buy_zones) > 1 else None
+    res1 = ta.resistances[0] if ta.resistances else None
+    return {
+        "symbol": ta.symbol,
+        "name": ta.name,
+        "zone1_low_eur": bz1.zone_low if bz1 else round(ta.last_price * 0.94, 3),
+        "zone1_high_eur": bz1.zone_high if bz1 else round(ta.last_price * 0.96, 3),
+        "limit1_eur": bz1.entry_price if bz1 else round(ta.last_price * 0.95, 3),
+        "zone2_low_eur": bz2.zone_low if bz2 else ( round(bz1.zone_low * 0.91, 3) if bz1 else round(ta.last_price * 0.86, 3) ),
+        "zone2_high_eur": bz2.zone_high if bz2 else ( round(bz1.zone_low * 0.93, 3) if bz1 else round(ta.last_price * 0.88, 3) ),
+        "limit2_eur": bz2.entry_price if bz2 else ( round(bz1.zone_low * 0.92, 3) if bz1 else round(ta.last_price * 0.87, 3) ),
+        "stop_loss_eur": bz1.stop_loss if bz1 else ta.ticket.stop_loss,
+        "target_sell_eur": (round(res1.zone_low * 0.995, 3) if res1 and res1.zone_low > ta.last_price * 1.04 else (bz1.target_2 if bz1 else ta.ticket.target_2)),
+    }
+
+
+@app.get("/api/portfolio/wishlist")
+def api_get_wishlist() -> list[dict[str, Any]]:
+    ov = build_portfolio_overview()
+    return ov.get("wishlist") or []
+
+
+@app.post("/api/portfolio/wishlist")
+def api_upsert_wishlist(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    raw_sym = str(body.get("symbol") or "").strip()
+    if not raw_sym:
+        raise HTTPException(status_code=400, detail="Symbol is required.")
+    sym = resolve_symbol_alias(raw_sym)
+    auto_zones = bool(body.get("auto_zones"))
+    z1_hi = float(body.get("zone1_high_eur") or 0.0)
+    lim1 = float(body.get("limit1_eur") or 0.0)
+
+    auto_data: dict[str, Any] = {}
+    if auto_zones or (z1_hi <= 0 and lim1 <= 0):
+        try:
+            strat: StrategyMode = "swing" if str(body.get("intent") or "").upper() == "SPEC" else "position"
+            auto_data = _compute_auto_wishlist_zones_eur(sym, strategy=strat)
+        except Exception:
+            auto_data = {}
+
+    try:
+        saved = upsert_wishlist_item(
+            symbol=auto_data.get("symbol") or sym,
+            name=str(body.get("name") or auto_data.get("name") or ""),
+            intent=str(body.get("intent") or "NEW"),
+            theme=str(body.get("theme") or ""),
+            target_budget_eur=float(body.get("target_budget_eur") or 0.0),
+            zone1_low_eur=float(body.get("zone1_low_eur") or auto_data.get("zone1_low_eur") or 0.0),
+            zone1_high_eur=float(body.get("zone1_high_eur") or auto_data.get("zone1_high_eur") or 0.0),
+            limit1_eur=float(body.get("limit1_eur") or auto_data.get("limit1_eur") or 0.0),
+            zone2_low_eur=float(body.get("zone2_low_eur") or auto_data.get("zone2_low_eur") or 0.0),
+            zone2_high_eur=float(body.get("zone2_high_eur") or auto_data.get("zone2_high_eur") or 0.0),
+            limit2_eur=float(body.get("limit2_eur") or auto_data.get("limit2_eur") or 0.0),
+            stop_loss_eur=float(body.get("stop_loss_eur") or auto_data.get("stop_loss_eur") or 0.0),
+            target_sell_eur=float(body.get("target_sell_eur") or auto_data.get("target_sell_eur") or 0.0),
+            notes=str(body.get("notes") or ""),
+        )
+        return {"ok": True, **saved}
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/api/portfolio/wishlist/{symbol}/autofill")
+def api_autofill_wishlist_zones(symbol: str) -> dict[str, Any]:
+    sym = resolve_symbol_alias(symbol)
+    existing = next((w for w in list_wishlist_raw() if w["symbol"].upper() == sym.upper()), None)
+    if not existing:
+        raise HTTPException(status_code=404, detail=f"Wishlist item {sym} not found.")
+    try:
+        strat: StrategyMode = "swing" if existing.get("intent") == "SPEC" else "position"
+        auto_data = _compute_auto_wishlist_zones_eur(sym, strategy=strat)
+        saved = upsert_wishlist_item(
+            symbol=sym,
+            name=existing.get("name") or auto_data.get("name") or sym,
+            intent=existing.get("intent") or "NEW",
+            theme=existing.get("theme") or "",
+            target_budget_eur=float(existing.get("target_budget_eur") or 0.0),
+            zone1_low_eur=float(auto_data.get("zone1_low_eur") or 0.0),
+            zone1_high_eur=float(auto_data.get("zone1_high_eur") or 0.0),
+            limit1_eur=float(auto_data.get("limit1_eur") or 0.0),
+            zone2_low_eur=float(auto_data.get("zone2_low_eur") or 0.0),
+            zone2_high_eur=float(auto_data.get("zone2_high_eur") or 0.0),
+            limit2_eur=float(auto_data.get("limit2_eur") or 0.0),
+            stop_loss_eur=float(auto_data.get("stop_loss_eur") or 0.0),
+            target_sell_eur=float(auto_data.get("target_sell_eur") or 0.0),
+            notes=existing.get("notes") or "",
+        )
+        return {"ok": True, **saved}
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.delete("/api/portfolio/wishlist/{symbol}")
+def api_delete_wishlist(symbol: str) -> dict[str, Any]:
+    removed = delete_wishlist_item(symbol)
+    return {"ok": True, "removed": removed}
+
+
+@app.get("/api/portfolio/schedule")
+def api_get_schedule() -> list[dict[str, Any]]:
+    ov = build_portfolio_overview()
+    return ov.get("schedule") or []
+
+
+@app.post("/api/portfolio/schedule")
+def api_upsert_schedule(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    try:
+        res = upsert_schedule_item(
+            exec_date=str(body.get("exec_date") or ""),
+            time_window=str(body.get("time_window") or ""),
+            wave=str(body.get("wave") or ""),
+            order_type=str(body.get("order_type") or "SELL"),
+            symbol=str(body.get("symbol") or ""),
+            name=str(body.get("name") or ""),
+            shares=float(body.get("shares") or 0.0),
+            target_price_eur=float(body.get("target_price_eur") or 0.0),
+            stop_loss_eur=float(body.get("stop_loss_eur") or 0.0),
+            budget_eur=float(body.get("budget_eur") or 0.0),
+            status=str(body.get("status") or "PENDING"),
+            notes=str(body.get("notes") or ""),
+            sort_order=int(body.get("sort_order") or 0),
+            item_id=int(body["id"]) if body.get("id") else None,
+        )
+        return {"ok": True, **res}
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.patch("/api/portfolio/schedule/{item_id}")
+def api_patch_schedule(item_id: int, body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    try:
+        res = patch_schedule_item(
+            item_id=item_id,
+            status=body.get("status"),
+            notes=body.get("notes"),
+            target_price_eur=float(body["target_price_eur"]) if body.get("target_price_eur") is not None else None,
+            exec_date=body.get("exec_date"),
+        )
+        return {"ok": True, **res}
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.delete("/api/portfolio/schedule/{item_id}")
+def api_delete_schedule(item_id: int) -> dict[str, Any]:
+    removed = delete_schedule_item(item_id)
+    return {"ok": True, "removed": removed}
+
+
+@app.get("/api/portfolio/news")
+def api_get_portfolio_news(
+    scope: str = Query("top", description="top, all, planned, or wishlist"),
+    lang: str = Query("both", description="de, en, or both"),
+    limit_tickers: int = Query(15, ge=1, le=25),
+    per_ticker: int = Query(3, ge=1, le=8),
+    symbol: str = Query("", description="Optional single ticker filter"),
+) -> dict[str, Any]:
+    return build_portfolio_news_and_briefing(
+        scope=scope,
+        lang=lang,
+        limit_tickers=limit_tickers,
+        per_ticker=per_ticker,
+        symbol_filter=symbol,
+    )
 
 
 @app.get("/api/portfolio/export.csv")

@@ -48,12 +48,42 @@ SYMBOL_ALIASES: dict[str, str] = {
     "BAIDU.HK": "9888.HK",
     "SKHYNIX": "HY9H.F",
     "RHEINMETALL": "RHM.DE",
+    "BRK.B": "BRK-B",
+    "BERKSHIRE": "BRK-B",
+    "INVE-B": "INVE-B.ST",
+    "INVESTOR": "INVE-B.ST",
+    "EWG2": "EWG2.SG",
+    "EUWAX": "EWG2.SG",
+    "NASDAQ": "^NDX",
+    "NASDAQ100": "^NDX",
+    "NDX": "^NDX",
+    "SP500": "^GSPC",
+    "S&P500": "^GSPC",
+    "SPX": "^GSPC",
+    "DOW": "^DJI",
+    "DOWJONES": "^DJI",
+    "DJI": "^DJI",
+    "DAX": "^GDAXI",
+    "RUSSELL": "^RUT",
 }
 
-# Clean human-readable display symbols for numeric HKEX codes and Xetra/European tickers
+# Clean human-readable display symbols for numeric HKEX codes, indices, and Xetra/European tickers
 SYMBOL_DISPLAY_NAMES: dict[str, str] = {
+    "^NDX": "NASDAQ 100",
+    "^IXIC": "NASDAQ Comp.",
+    "^GSPC": "S&P 500",
+    "^DJI": "Dow Jones 30",
+    "^RUT": "Russell 2000",
+    "^GDAXI": "DAX 40",
+    "^STOXX50E": "Euro Stoxx 50",
+    "^N225": "Nikkei 225",
+    "^HSI": "Hang Seng",
+    "GC=F": "Gold (USD/oz)",
+    "BTC-USD": "Bitcoin",
     "1211.HK": "BYD",
     "9880.HK": "UBTECH",
+    "INVE-B.ST": "Investor AB",
+    "BRK-B": "Berkshire B",
     "9988.HK": "Alibaba",
     "0700.HK": "Tencent",
     "1810.HK": "Xiaomi",
@@ -137,6 +167,43 @@ DEFAULT_OPENROUTER_MODELS: list[dict[str, str]] = [
 
 # 13 Thematically Pure, Live-Verified Open-Source Watchlist Presets (zero personal data)
 WATCHLIST_PRESETS: dict[str, dict] = {
+    # --- GROUP 0: BENCHMARK INDICES & INDEX LEADERS ---
+    "major_indices": {
+        "category": {"en": "Major Indices & Benchmarks", "de": "Leitindizes & Markt-Radar"},
+        "label": {"en": "Global Benchmark Indices (NASDAQ, S&P 500, Dow, DAX)", "de": "Welt-Leitindizes (NASDAQ 100, S&P 500, Dow, DAX)"},
+        "desc": {
+            "en": "Key global equity indices, small caps, Gold & Bitcoin for macro trend & pullback zones",
+            "de": "NASDAQ 100, S&P 500, Dow Jones, Russell 2000, DAX 40, Euro Stoxx 50, Nikkei, Hang Seng, Gold & BTC",
+        },
+        "symbols": ["^NDX", "^GSPC", "^DJI", "^RUT", "^GDAXI", "^STOXX50E", "^N225", "^HSI", "GC=F", "BTC-USD"],
+    },
+    "nasdaq100_leaders": {
+        "category": {"en": "Major Indices & Benchmarks", "de": "Leitindizes & Markt-Radar"},
+        "label": {"en": "NASDAQ 100 — Top 15 Heavyweights", "de": "NASDAQ 100 — Top 15 Schwergewichte"},
+        "desc": {
+            "en": "Largest non-financial growth & technology leaders driving the NASDAQ 100",
+            "de": "Die 15 größten Wachstums- & Technologie-Schwergewichte aus dem NASDAQ 100",
+        },
+        "symbols": ["AAPL", "MSFT", "NVDA", "AMZN", "AVGO", "META", "GOOGL", "TSLA", "COST", "NFLX", "AMD", "PEP", "LIN", "ADBE", "ISRG"],
+    },
+    "sp500_leaders": {
+        "category": {"en": "Major Indices & Benchmarks", "de": "Leitindizes & Markt-Radar"},
+        "label": {"en": "S&P 500 — Top 15 Market Leaders", "de": "S&P 500 — Top 15 Marktführer"},
+        "desc": {
+            "en": "Top 15 S&P 500 index heavyweights across Tech, Financials, Pharma, Energy & Retail",
+            "de": "Die 15 größten S&P-500-Konzerne über Tech, Finanzen, Pharma, Energie & Handel",
+        },
+        "symbols": ["NVDA", "AAPL", "MSFT", "AMZN", "GOOGL", "META", "BRK-B", "AVGO", "LLY", "JPM", "V", "UNH", "XOM", "WMT", "MA"],
+    },
+    "dow30_leaders": {
+        "category": {"en": "Major Indices & Benchmarks", "de": "Leitindizes & Markt-Radar"},
+        "label": {"en": "Dow Jones 30 — Top Industrial & Blue Chips", "de": "Dow Jones 30 — Top Blue-Chips"},
+        "desc": {
+            "en": "Core Dow Jones Industrial Average heavyweights across Industrials, Finance, Tech & Consumer",
+            "de": "Führende Traditions- & Qualitätskonzerne aus dem Dow Jones Industrial Average",
+        },
+        "symbols": ["GS", "MSFT", "UNH", "HD", "CAT", "V", "AMGN", "MCD", "CRM", "AXP", "JPM", "AAPL", "WMT", "IBM", "HON"],
+    },
     # --- GROUP 1: TECH, AI & FRONTIER ---
     "us_tech": {
         "category": {"en": "Tech, AI & Frontier", "de": "Tech, KI & Zukunft"},

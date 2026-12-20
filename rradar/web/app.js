@@ -51,8 +51,8 @@ const I18N = {
     ccyNative: "Native",
     watchlistRadar: "Buy-Zone Radar",
     scanNow: "Scan",
-    presetLabel: "Preset Universe (13 Themes)",
-    customTickersLabel: "Tickers (e.g. NVDA, BYD, UBTECH, HOT.DE)",
+    presetLabel: "Preset Universe (17 Themes & Indices)",
+    customTickersLabel: "Tickers (e.g. ^NDX, NVDA, BYD, UBTECH)",
     loadingScan: "Scanning potential buy zones...",
     srZones: "Zone Boxes",
     crvBoxToggle: "CRV Box",
@@ -141,6 +141,46 @@ const I18N = {
     nearZoneBadge: "NEAR ZONE",
     limitZoneBadge: "LIMIT ZONE",
     barsWord: "bars",
+    navPlan: "Order & Time Plan",
+    navNews: "Depot News",
+    kpiDividends: "Dividends Received",
+    btnWishlistJump: "Buy-Wishlist",
+    fltNearTarget: "⚡ Near Target",
+    wishTitle: "🎯 Buy-Wishlist & Rebuy Target Zones",
+    wishSub: "Target entry zones (EUR) for new positions, 90% Core top-ups & 10% speculative setups with Stop-Loss & Sell zones.",
+    wishFltNew: "🚀 New Entries",
+    wishFltAdd: "➕ Core Top-Ups",
+    wishFltSpec: "🎲 10% Spec Slots",
+    wishFltActive: "🟢 In / Near Zone",
+    wishToRadarBtn: "Scan Wishlist in Radar",
+    wishAddBtn: "+ Add with Auto-Zones",
+    wishColAsset: "Candidate & Sleeve",
+    wishColBudget: "Target Budget",
+    wishColZone1: "Buy Zone 1 & Limit 1 (€)",
+    wishColZone2: "Deep Buy Zone 2 (€)",
+    wishColRisk: "Stop-Loss & Sell Target (€)",
+    wishColNotes: "Comment / Execution Plan",
+    planHeroTitle: "Chronological Order & Restructuring Plan",
+    planHeroSub: "Step-by-step execution timeline by Date, Exchange Window & Wave · 90% Core Plan + 10% Spec Sleeve + Monthly Savings",
+    planFltOpen: "⏳ Open / To Do",
+    planFltActive: "📌 Limit Active in Broker",
+    planFltSells: "🔴 Sells & Exits",
+    planFltBuys: "🟢 Buys & Rebuys",
+    planFltDone: "✓ Completed",
+    planAddBtn: "+ Add to Schedule",
+    planColStatus: "Status",
+    planColDate: "Date & Window",
+    planColWave: "Wave / Block",
+    planColType: "Order Type",
+    planColOrder: "Shares × Target (€)",
+    planColLive: "Live Price & Dist.",
+    newsHeroTitle: "Depot News, Earnings Radar & MCP Report",
+    newsHeroSub: "Live multi-source feed via Google News RSS (DE/EN) + Yahoo Finance + Earnings Calendar · MCP Agent ready",
+    nscopeTop: "Top 15 Depot",
+    nscopePlanned: "Active Waves",
+    nscopeWishlist: "Buy-Wishlist",
+    nscopeAll: "All (Top 25)",
+    btnShowMcpReport: "📋 View MCP Agent Report",
   },
   de: {
     navRadar: "Chart & CRV Radar",
@@ -192,8 +232,8 @@ const I18N = {
     ccyNative: "Orig.",
     watchlistRadar: "Kaufzonen-Radar",
     scanNow: "Scannen",
-    presetLabel: "Preset-Auswahl (13 Themen)",
-    customTickersLabel: "Ticker (z. B. NVDA, BYD, UBTECH, HOT.DE)",
+    presetLabel: "Preset-Auswahl (17 Themen & Indizes)",
+    customTickersLabel: "Ticker (z. B. NASDAQ, NVDA, BYD, UBTECH)",
     loadingScan: "Scanne potentielle Kaufzonen...",
     srZones: "Zonen-Boxen",
     crvBoxToggle: "CRV-Box",
@@ -282,6 +322,46 @@ const I18N = {
     nearZoneBadge: "FAST ERREICHT",
     limitZoneBadge: "LIMIT-ZONE",
     barsWord: "Kerzen",
+    navPlan: "Order- & Zeitplan",
+    navNews: "Depot-News",
+    kpiDividends: "Erhaltene Dividenden",
+    btnWishlistJump: "Kauf-Wishlist",
+    fltNearTarget: "⚡ Nahe Zielzone",
+    wishTitle: "🎯 Kauf-Wishlist & Nachkauf-Zielzonen",
+    wishSub: "Ziel-Kaufzonen (EUR) für Neu-Einstiege, 90%-Core-Nachkäufe & 10%-Zocker-Slots mit Stop-Loss & Verkaufsziel.",
+    wishFltNew: "🚀 Neu-Einstieg",
+    wishFltAdd: "➕ Nachkauf (Bestand)",
+    wishFltSpec: "🎲 10% Zocker-Slot",
+    wishFltActive: "🟢 In / Nahe Kaufzone",
+    wishToRadarBtn: "Wishlist im Chart-Radar scannen",
+    wishAddBtn: "+ Mit Auto-Kaufzonen anlegen",
+    wishColAsset: "Kandidat & Topf",
+    wishColBudget: "Ziel-Budget",
+    wishColZone1: "Kaufzone 1 & Limit 1 (€)",
+    wishColZone2: "Tiefe Kaufzone 2 (€)",
+    wishColRisk: "Stop-Loss & Zielzone (€)",
+    wishColNotes: "Kommentar / Strategie",
+    planHeroTitle: "Order- & Ausführungs-Fahrplan (Datum & Wellen)",
+    planHeroSub: "Chronologischer Umbau- & Limit-Plan · 90 % Struktur-Depot + 10 % Zocker-Sleeve + 500–1.000 € monatliche Sparrate",
+    planFltOpen: "⏳ Offen / Zu erledigen",
+    planFltActive: "📌 Limit in TR aktiv",
+    planFltSells: "🔴 Verkäufe",
+    planFltBuys: "🟢 Käufe & Nachkäufe",
+    planFltDone: "✓ Erledigt",
+    planAddBtn: "+ In Plan eintragen",
+    planColStatus: "Status",
+    planColDate: "Datum & Börsenfenster",
+    planColWave: "Welle / Block",
+    planColType: "Order-Typ",
+    planColOrder: "Stück × Zielkurs (€)",
+    planColLive: "Live-Kurs & Abstand",
+    newsHeroTitle: "Depot-News, Earnings-Radar & MCP-Bericht",
+    newsHeroSub: "Live-Scraping über Google News RSS (DE/EN) + Yahoo Finance + Earnings-Kalender · Direkt per MCP für KI-Agenten abrufbar",
+    nscopeTop: "Top 15 Depot",
+    nscopePlanned: "Aktive Wellen / Marken",
+    nscopeWishlist: "Kauf-Wishlist",
+    nscopeAll: "Alle (Top 25)",
+    btnShowMcpReport: "📋 MCP-Agenten-Bericht anzeigen",
   },
 };
 
@@ -308,6 +388,15 @@ const state = {
   simSelectedIsins: new Set(),
   expandedPlanIsin: null,
   draftPlan: null,
+  wishlistFilter: "ALL",
+  scheduleFilter: "ALL",
+  scheduleSearch: "",
+  depotNewsData: null,
+  newsScope: "top",
+  newsLang: "both",
+  newsTag: "ALL",
+  newsSymbolFilter: "",
+  newsSearch: "",
   orModels: [],
   mcpInfo: null,
   orEnvEnabled: false,
@@ -407,11 +496,27 @@ function statusBadgeText(status, distPct) {
   return `${t("limitZoneBadge")}${d}`;
 }
 
+function extractWaveTag(text) {
+  const s = String(text || "");
+  const m = s.match(/\b(Welle\s*[A-E]|Wave\s*[A-E]|Core\s*90%|10%\s*Zocker)\b/i);
+  if (!m) return null;
+  const lbl = m[1].replace(/\s+/g, " ").trim();
+  const up = lbl.toUpperCase();
+  let cls = "wave-CORE";
+  if (up.includes("WELLE A") || up.includes("WAVE A")) cls = "wave-A";
+  else if (up.includes("WELLE B") || up.includes("WAVE B")) cls = "wave-B";
+  else if (up.includes("WELLE C") || up.includes("WAVE C")) cls = "wave-C";
+  else if (up.includes("WELLE D") || up.includes("WAVE D") || up.includes("WELLE E")) cls = "wave-D";
+  else if (up.includes("ZOCKER")) cls = "wave-SPEC";
+  return { label: lbl, cls };
+}
+
 /* ============================================================================
-   WORKSPACE SWITCHER: CHART RADAR <-> FULL DEPOT DASHBOARD
+   WORKSPACE SWITCHER: RADAR <-> DEPOT <-> ORDER PLAN <-> DEPOT NEWS
    ============================================================================ */
 function switchView(viewName) {
-  state.view = viewName === "depot" ? "depot" : "radar";
+  const allowed = new Set(["radar", "depot", "plan", "news"]);
+  state.view = allowed.has(viewName) ? viewName : "radar";
   localStorage.setItem("rradar_view", state.view);
 
   document.querySelectorAll(".view-btn").forEach((b) => {
@@ -420,14 +525,26 @@ function switchView(viewName) {
 
   const radarEl = document.getElementById("radarWorkspace");
   const depotEl = document.getElementById("depotWorkspace");
+  const planEl = document.getElementById("planWorkspace");
+  const newsEl = document.getElementById("newsWorkspace");
+
+  [radarEl, depotEl, planEl, newsEl].forEach((el) => el && el.classList.add("hidden"));
 
   if (state.view === "depot") {
-    radarEl.classList.add("hidden");
     depotEl.classList.remove("hidden");
     renderDepotDashboard();
     loadPortfolioHistory();
+  } else if (state.view === "plan") {
+    planEl.classList.remove("hidden");
+    renderScheduleWorkspace();
+  } else if (state.view === "news") {
+    newsEl.classList.remove("hidden");
+    if (!state.depotNewsData) {
+      loadDepotNews();
+    } else {
+      renderDepotNewsWorkspace();
+    }
   } else {
-    depotEl.classList.add("hidden");
     radarEl.classList.remove("hidden");
     if (mainChart) {
       const c = document.getElementById("tvChart");
@@ -482,6 +599,14 @@ function getCombinedPresets() {
         symbols: winners.slice(0, 15).map(toInputAlias),
       };
     }
+    if (pf.wishlist && pf.wishlist.length) {
+      all.local_wishlist = {
+        category: cat,
+        label: { en: `🎯 My Buy-Wishlist & Rebuys (${Math.min(20, pf.wishlist.length)})`, de: `🎯 Meine Kauf-Wishlist & Nachkäufe (${Math.min(20, pf.wishlist.length)})` },
+        desc: { en: "Target new entries, Core top-ups & 10% Spec slots from your local Wishlist", de: "Geplante Neu-Einstiege, 90%-Core-Nachkäufe & 10%-Zocker-Slots auf Kaufzonen prüfen" },
+        symbols: pf.wishlist.slice(0, 20).map((w) => toInputAlias({ ticker: w.symbol })),
+      };
+    }
   }
   Object.entries(state.presets || {}).forEach(([k, v]) => {
     all[k] = v;
@@ -532,11 +657,18 @@ async function loadPortfolio() {
   const pf = await res.json();
   state.portfolio = pf;
   document.getElementById("navDepotCount").textContent = String(pf.count || 0);
+  const openPlanCnt = (pf.schedule || []).filter((s) => s.status !== "DONE").length;
+  const navPlanEl = document.getElementById("navPlanCount");
+  if (navPlanEl) navPlanEl.textContent = String(openPlanCnt);
+  const wlJumpEl = document.getElementById("wishlistJumpCount");
+  if (wlJumpEl) wlJumpEl.textContent = String((pf.wishlist || []).length);
   document.getElementById("edCashEur").value = pf.cash_eur || 0;
   populatePresetDropdown();
   renderPortfolioQuickTable();
   if (state.view === "depot") {
     renderDepotDashboard();
+  } else if (state.view === "plan") {
+    renderScheduleWorkspace();
   }
 }
 
@@ -606,6 +738,7 @@ function renderDepotDashboard() {
   renderDepotTreemap();
   renderSimulatorBar();
   renderDepotFullTable();
+  renderWishlistTable();
   if (state.portfolioHistory) {
     renderDepotHistoryChart();
   }
@@ -627,6 +760,16 @@ function renderDepotKpis() {
     ? `▼ ${pf.worst_day_mover.ticker} (${fmtEur(pf.worst_day_mover.day_change_eur, true)})`
     : "--";
 
+  const openDiv = pf.open_holdings_dividends_eur ?? pf.total_dividends_eur ?? 0;
+  const closedDiv = pf.closed_holdings_dividends_eur ?? 0;
+  const payoutsCnt = pf.dividend_payouts_count || 0;
+  const topDivTip = (pf.top_dividend_payers || [])
+    .map((d) => `${d.ticker}: +${d.dividends_eur.toFixed(0)}€`)
+    .join(" · ");
+  const divSubTxt = closedDiv > 0
+    ? `Aktuell: +${fmtEur(openDiv)} · Alt-Pos: +${fmtEur(closedDiv)}${payoutsCnt ? ` (${payoutsCnt}×)` : ""}`
+    : (topDivTip || `Auf Einstand: ${pf.total_invested_eur > 0 ? ((pf.total_dividends_eur / pf.total_invested_eur) * 100).toFixed(2) : "0.00"}%`);
+
   grid.innerHTML = `
     <div class="kpi-card">
       <div class="kpi-label"><span>${t("kpiWealth")}</span> <span>EUR</span></div>
@@ -643,7 +786,13 @@ function renderDepotKpis() {
     <div class="kpi-card">
       <div class="kpi-label"><span>${t("kpiTotalPnl")}</span> <span class="${totCls}">${fmtPct(pf.total_pnl_pct)}</span></div>
       <div class="kpi-val ${totCls}">${fmtEur(pf.total_pnl_eur, true)}</div>
-      <div class="kpi-sub">Inkl. Dividenden (+${fmtEur(pf.total_dividends_eur)}): <strong>${fmtEur(pf.total_return_eur, true)}</strong></div>
+      <div class="kpi-sub">Gesamtertrag inkl. Div.: <strong>${fmtEur(pf.total_return_eur, true)}</strong></div>
+    </div>
+
+    <div class="kpi-card" title="${escapeXml(topDivTip)}">
+      <div class="kpi-label"><span>${t("kpiDividends")}</span> <span>CASHFLOW</span></div>
+      <div class="kpi-val text-success">+${fmtEur(pf.total_dividends_eur || 0)}</div>
+      <div class="kpi-sub">${divSubTxt}</div>
     </div>
 
     <div class="kpi-card">
@@ -659,7 +808,7 @@ function renderDepotKpis() {
     </div>
 
     <div class="kpi-card">
-      <div class="kpi-label"><span>${t("kpiStructure")}</span> <span>RISK</span></div>
+      <div class="kpi-label"><span>${t("kpiStructure")}</span> <span>90 / 10</span></div>
       <div class="kpi-val">Top 3: ${pf.top3_concentration_pct.toFixed(1)}%</div>
       <div class="kpi-sub">Mini-Splitter (&lt; 1%): <strong>${pf.mini_positions_count} Pos.</strong></div>
     </div>
@@ -961,15 +1110,25 @@ function getFilteredSortedHoldings() {
   const q = state.depotSearch.trim().toLowerCase();
 
   const filtered = pf.holdings.filter((h) => {
-    if (state.depotFilter === "PLANNED" && h.plan_action === "HOLD" && (!h.plan_steps || !h.plan_steps.length)) return false;
-    if (state.depotFilter === "STOCK" && h.asset_type !== "STOCK") return false;
-    if (state.depotFilter === "ETF_GOLD" && h.asset_type === "STOCK") return false;
-    if (state.depotFilter === "WINNERS" && h.pnl_eur <= 0) return false;
-    if (state.depotFilter === "LOSSES" && h.pnl_eur >= 0) return false;
-    if (state.depotFilter === "MINIS" && h.market_value_eur >= 1500) return false;
+    if (state.depotFilter === "NEAR_TARGET") {
+      const hasNear = (h.plan_steps || []).some((st) => st.triggered || st.near_trigger || Math.abs(st.distance_pct) <= 4.0);
+      if (!hasNear) return false;
+    } else if (state.depotFilter.startsWith("WAVE:")) {
+      const targetWave = state.depotFilter.slice(5).toUpperCase();
+      const wt = extractWaveTag(h.plan_notes);
+      if (!wt || wt.label.toUpperCase() !== targetWave) return false;
+    } else {
+      if (state.depotFilter === "PLANNED" && h.plan_action === "HOLD" && (!h.plan_steps || !h.plan_steps.length) && !h.plan_notes) return false;
+      if (state.depotFilter === "STOCK" && h.asset_type !== "STOCK") return false;
+      if (state.depotFilter === "ETF_GOLD" && h.asset_type === "STOCK") return false;
+      if (state.depotFilter === "WINNERS" && h.pnl_eur <= 0) return false;
+      if (state.depotFilter === "LOSSES" && h.pnl_eur >= 0) return false;
+      if (state.depotFilter === "MINIS" && h.market_value_eur >= 1500) return false;
+    }
 
     if (q) {
-      const hay = `${h.name} ${h.ticker} ${h.display_symbol || ""} ${h.isin} ${bi(h.sector)} ${bi(h.region)} ${h.plan_action}`.toLowerCase();
+      const stepNotes = (h.plan_steps || []).map((s) => s.note || "").join(" ");
+      const hay = `${h.name} ${h.ticker} ${h.display_symbol || ""} ${h.isin} ${bi(h.sector)} ${bi(h.region)} ${h.plan_action} ${h.plan_notes || ""} ${stepNotes}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
@@ -1169,6 +1328,43 @@ function renderDepotFullTable() {
     const cnt = state.portfolio.active_plans_count || 0;
     fltPlannedBtn.textContent = `${t("fltPlanned")}${cnt > 0 ? ` (${cnt})` : ""}`;
   }
+  const fltNearBtn = document.querySelector('#depotFilterPills [data-pfilter="NEAR_TARGET"]');
+  if (fltNearBtn && state.portfolio) {
+    const nCnt = (state.portfolio.holdings || []).filter((h) =>
+      (h.plan_steps || []).some((st) => st.triggered || st.near_trigger || Math.abs(st.distance_pct) <= 4.0)
+    ).length;
+    fltNearBtn.textContent = `${t("fltNearTarget")}${nCnt > 0 ? ` (${nCnt})` : ""}`;
+  }
+
+  // Dynamic Wave filter pills parsed from local comments (e.g. Welle A, Welle B, Welle C, Welle D, Core 90%)
+  const dynWaveWrap = document.getElementById("dynamicWavePills");
+  if (dynWaveWrap && state.portfolio) {
+    const waveCounts = new Map();
+    (state.portfolio.holdings || []).forEach((h) => {
+      const wt = extractWaveTag(h.plan_notes);
+      if (wt) {
+        const key = wt.label.toUpperCase();
+        const cur = waveCounts.get(key) || { label: wt.label, count: 0 };
+        cur.count += 1;
+        waveCounts.set(key, cur);
+      }
+    });
+    const sortedWaves = Array.from(waveCounts.entries()).sort((a, b) => a[0].localeCompare(b[0]));
+    dynWaveWrap.innerHTML = sortedWaves
+      .map(([k, info]) => {
+        const fKey = `WAVE:${k}`;
+        const act = state.depotFilter === fKey ? "active" : "";
+        return `<button type="button" class="filter-pill dyn-wave-pill ${act}" data-pfilter="${escapeXml(fKey)}">${escapeXml(info.label)} (${info.count})</button>`;
+      })
+      .join("");
+    dynWaveWrap.querySelectorAll(".dyn-wave-pill").forEach((b) => {
+      b.addEventListener("click", () => {
+        state.depotFilter = b.dataset.pfilter;
+        document.querySelectorAll("#depotFilterPills .filter-pill").forEach((x) => x.classList.toggle("active", x === b));
+        renderDepotFullTable();
+      });
+    });
+  }
 
   document.querySelectorAll(".depot-table th.sortable").forEach((th) => {
     const isAct = th.dataset.sort === state.depotSortCol;
@@ -1244,8 +1440,15 @@ function renderDepotFullTable() {
               <button type="button" class="btn btn-xs ${isOpen ? "btn-primary" : "btn-ghost"} btn-toggle-steps" data-isin="${h.isin}">
                 ${steps.length ? `${de ? "Marken" : "Steps"} (${steps.length})` : `+ ${de ? "Marken" : "Steps"}`}
               </button>
+              ${(() => {
+                const wt = extractWaveTag(h.plan_notes);
+                return wt ? `<span class="wave-badge ${wt.cls}">${escapeXml(wt.label)}</span>` : "";
+              })()}
             </div>
-            ${stepPillsHtml ? `<div class="step-pills-wrap">${stepPillsHtml}</div>` : (h.plan_notes ? `<div class="sec-cell-sub">${escapeXml(h.plan_notes)}</div>` : "")}
+            ${stepPillsHtml ? `<div class="step-pills-wrap">${stepPillsHtml}</div>` : ""}
+            <div class="plan-inline-note-wrap">
+              <input type="text" class="plan-inline-note" data-isin="${h.isin}" data-ticker="${h.ticker}" value="${escapeXml(h.plan_notes || "")}" placeholder="${de ? "Kommentar / Welle (z.B. Welle A, Core 90%)..." : "Comment / Wave..."}" />
+            </div>
           </td>
           <td>
             <div class="row-actions">
@@ -1506,6 +1709,539 @@ function renderDepotFullTable() {
       await loadPortfolioHistory();
     });
   });
+
+  // Inline Comment / Wave Field Auto-Save
+  tbody.querySelectorAll(".plan-inline-note").forEach((inp) => {
+    inp.addEventListener("change", async () => {
+      const isin = inp.dataset.isin;
+      const ticker = inp.dataset.ticker;
+      const notes = inp.value.trim();
+      const r = await fetch(`/api/portfolio/plan/${encodeURIComponent(isin)}/notes`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ notes, ticker }),
+      });
+      if (r.ok) {
+        const h = state.portfolio.holdings.find((x) => x.isin === isin);
+        if (h) h.plan_notes = notes;
+        inp.classList.add("saved-flash");
+        setTimeout(() => inp.classList.remove("saved-flash"), 900);
+        renderDepotFullTable();
+      }
+    });
+  });
+}
+
+/* 6. BUY-WISHLIST & REBUY TARGET ZONES TABLE (90% CORE + 10% SPECULATIVE SLOTS) */
+function renderWishlistTable() {
+  const pf = state.portfolio;
+  const tbody = document.getElementById("wishlistTableBody");
+  const chipsEl = document.getElementById("wishlistSummaryChips");
+  if (!tbody) return;
+  const de = state.lang === "de";
+  const allItems = (pf && pf.wishlist) || [];
+
+  const inZoneCnt = allItems.filter((w) => w.z1_status === "IN_ZONE").length;
+  const nearCnt = allItems.filter((w) => w.z1_status === "NEAR").length;
+  const totBudget = allItems.reduce((s, w) => s + (w.target_budget_eur || 0), 0);
+
+  if (chipsEl) {
+    chipsEl.innerHTML = `
+      <span class="metric-chip">${de ? "Kandidaten" : "Items"}: <strong>${allItems.length}</strong></span>
+      <span class="metric-chip">${de ? "Ziel-Budget gesamt" : "Target Budget"}: <strong>${fmtEur(totBudget)}</strong></span>
+      <span class="metric-chip">${de ? "Jetzt in Kaufzone" : "In Buy Zone"}: <strong class="text-success">${inZoneCnt}</strong>${nearCnt ? ` (+${nearCnt} ${de ? "nah" : "near"})` : ""}</span>
+    `;
+  }
+
+  const filtered = allItems.filter((w) => {
+    if (state.wishlistFilter === "NEW" && w.intent !== "NEW") return false;
+    if (state.wishlistFilter === "ADD" && w.intent !== "ADD") return false;
+    if (state.wishlistFilter === "SPEC" && w.intent !== "SPEC") return false;
+    if (state.wishlistFilter === "ACTIVE" && w.z1_status === "WAIT") return false;
+    return true;
+  });
+
+  if (!filtered.length) {
+    tbody.innerHTML = `<tr><td colspan="8" class="empty-state">${de ? "Keine Wishlist-Einträge in diesem Filter — oben Ticker eingeben und mit Auto-Kaufzonen anlegen." : "No wishlist entries for this filter."}</td></tr>`;
+    return;
+  }
+
+  const intentLabel = (it) => {
+    if (it === "ADD") return de ? "➕ NACHKAUF (90% CORE)" : "➕ CORE TOP-UP";
+    if (it === "SPEC") return de ? "🎲 10% ZOCKER-SLOT" : "🎲 10% SPEC SLOT";
+    return de ? "🚀 NEU-EINSTIEG" : "🚀 NEW ENTRY";
+  };
+
+  const zStatLabel = (w) => {
+    const dTxt = fmtPct(w.distance_to_z1_pct);
+    if (w.z1_status === "IN_ZONE") return `<span class="zstat-pill zstat-IN_ZONE">🟢 ${de ? "IN KAUFZONE" : "IN ZONE"} (${dTxt})</span>`;
+    if (w.z1_status === "NEAR") return `<span class="zstat-pill zstat-NEAR">🟠 ${de ? "FAST DA" : "NEAR"} (${dTxt})</span>`;
+    return `<span class="zstat-pill zstat-WAIT">⏳ ${dTxt}</span>`;
+  };
+
+  tbody.innerHTML = filtered
+    .map((w) => {
+      const dayCls = w.day_change_pct >= 0 ? "text-success" : "text-danger";
+      const ownedTxt = w.owned_shares > 0
+        ? `<span class="text-success" style="font-weight:600;">${de ? "Bestand" : "Owned"}: ${w.owned_shares} Stk. (${fmtEur(w.owned_value_eur)} · BI ${fmtEur(w.owned_buy_in_eur)})</span>`
+        : `<span class="muted">${de ? "Noch 0 Stk. im Depot" : "0 shares owned"}</span>`;
+
+      return `
+        <tr data-wsym="${escapeXml(w.symbol)}">
+          <td>
+            <div class="sec-cell-main">
+              <span class="intent-pill intent-${w.intent}">${intentLabel(w.intent)}</span>
+              <span>${escapeXml(w.name)}</span>
+            </div>
+            <div class="sec-cell-sub">
+              <strong>${escapeXml(w.display_symbol || w.symbol)}</strong>${w.display_symbol && w.display_symbol !== w.symbol ? ` <span class="muted">(${escapeXml(w.symbol)})</span>` : ""}
+              ${w.theme ? ` · <span>${escapeXml(w.theme)}</span>` : ""} · ${ownedTxt}
+            </div>
+          </td>
+          <td class="num">
+            <div><strong>${w.current_price_eur > 0 ? fmtEur(w.current_price_eur) : "--"}</strong></div>
+            <div class="${dayCls}" style="font-size:11px;">${fmtPct(w.day_change_pct)}</div>
+          </td>
+          <td class="num">
+            <input type="number" step="100" class="wl-num-inp wl-edit-budget" data-wsym="${escapeXml(w.symbol)}" value="${w.target_budget_eur}" />
+            <div class="sec-cell-sub">${w.est_shares_z1 > 0 ? `≈ ${w.est_shares_z1} Stk.` : "--"}</div>
+          </td>
+          <td>
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+              <span style="font-size:11px;" class="muted">Limit 1:</span>
+              <input type="number" step="0.01" class="wl-num-inp wl-edit-lim1" data-wsym="${escapeXml(w.symbol)}" value="${w.limit1_eur}" />
+              ${zStatLabel(w)}
+            </div>
+            <div class="sec-cell-sub">Zone 1: <strong>${fmtEur(w.zone1_low_eur)} – ${fmtEur(w.zone1_high_eur)}</strong></div>
+          </td>
+          <td>
+            <div style="display:flex;align-items:center;gap:6px;">
+              <span style="font-size:11px;" class="muted">Limit 2:</span>
+              <input type="number" step="0.01" class="wl-num-inp wl-edit-lim2" data-wsym="${escapeXml(w.symbol)}" value="${w.limit2_eur}" />
+            </div>
+            <div class="sec-cell-sub">Zone 2: ${fmtEur(w.zone2_low_eur)} – ${fmtEur(w.zone2_high_eur)}</div>
+          </td>
+          <td>
+            <div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;">
+              <span style="font-size:10.5px;" class="text-danger">SL:</span>
+              <input type="number" step="0.01" class="wl-num-inp wl-edit-sl" style="width:68px;" data-wsym="${escapeXml(w.symbol)}" value="${w.stop_loss_eur}" />
+              <span style="font-size:10.5px;" class="text-success">TP:</span>
+              <input type="number" step="0.01" class="wl-num-inp wl-edit-tp" style="width:68px;" data-wsym="${escapeXml(w.symbol)}" value="${w.target_sell_eur}" />
+            </div>
+            <div class="sec-cell-sub">${w.rr_est > 0 ? `CRV: <strong class="text-success">${w.rr_est.toFixed(1)} : 1</strong>` : (de ? "SL + TP für CRV" : "Set SL + TP")}</div>
+          </td>
+          <td>
+            <input type="text" class="plan-inline-note wl-edit-notes" data-wsym="${escapeXml(w.symbol)}" value="${escapeXml(w.notes || "")}" placeholder="${de ? "Kaufplan / Tranchen / Quelle..." : "Entry plan..."}" />
+          </td>
+          <td>
+            <div class="row-actions">
+              <button type="button" class="btn btn-xs btn-ghost wl-btn-autofill" data-wsym="${escapeXml(w.symbol)}" title="EUR-Kaufzonen neu aus Chart berechnen">↻ Zonen</button>
+              <button type="button" class="btn btn-xs btn-primary wl-btn-chart" data-wsym="${escapeXml(w.symbol)}">Chart ↗</button>
+              <button type="button" class="btn btn-xs btn-ghost wl-btn-del" data-wsym="${escapeXml(w.symbol)}">×</button>
+            </div>
+          </td>
+        </tr>
+      `;
+    })
+    .join("");
+
+  const saveWishlistRow = async (sym) => {
+    const item = allItems.find((x) => x.symbol === sym);
+    if (!item) return;
+    const tr = tbody.querySelector(`tr[data-wsym="${CSS.escape(sym)}"]`);
+    if (!tr) return;
+    const payload = {
+      symbol: item.symbol,
+      name: item.name,
+      intent: item.intent,
+      theme: item.theme,
+      target_budget_eur: parseFloat(tr.querySelector(".wl-edit-budget")?.value || "0"),
+      zone1_low_eur: item.zone1_low_eur,
+      zone1_high_eur: item.zone1_high_eur,
+      limit1_eur: parseFloat(tr.querySelector(".wl-edit-lim1")?.value || "0"),
+      zone2_low_eur: item.zone2_low_eur,
+      zone2_high_eur: item.zone2_high_eur,
+      limit2_eur: parseFloat(tr.querySelector(".wl-edit-lim2")?.value || "0"),
+      stop_loss_eur: parseFloat(tr.querySelector(".wl-edit-sl")?.value || "0"),
+      target_sell_eur: parseFloat(tr.querySelector(".wl-edit-tp")?.value || "0"),
+      notes: tr.querySelector(".wl-edit-notes")?.value || "",
+      auto_zones: false,
+    };
+    await fetch("/api/portfolio/wishlist", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    await loadPortfolio();
+  };
+
+  tbody.querySelectorAll(".wl-edit-budget, .wl-edit-lim1, .wl-edit-lim2, .wl-edit-sl, .wl-edit-tp, .wl-edit-notes").forEach((inp) => {
+    inp.addEventListener("change", () => saveWishlistRow(inp.dataset.wsym));
+  });
+  tbody.querySelectorAll(".wl-btn-autofill").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      btn.disabled = true;
+      try {
+        await fetch(`/api/portfolio/wishlist/${encodeURIComponent(btn.dataset.wsym)}/autofill`, { method: "POST" });
+        await loadPortfolio();
+      } finally {
+        btn.disabled = false;
+      }
+    });
+  });
+  tbody.querySelectorAll(".wl-btn-chart").forEach((btn) => {
+    btn.addEventListener("click", () => openSymbolInChartRadar(btn.dataset.wsym));
+  });
+  tbody.querySelectorAll(".wl-btn-del").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      await fetch(`/api/portfolio/wishlist/${encodeURIComponent(btn.dataset.wsym)}`, { method: "DELETE" });
+      await loadPortfolio();
+    });
+  });
+}
+
+/* ============================================================================
+   VIEW 3: CHRONOLOGICAL ORDER & EXECUTION SCHEDULE WORKSPACE
+   ============================================================================ */
+function formatGermanDateHeading(isoDate, de) {
+  if (!isoDate) return de ? "Ohne festes Datum" : "Unscheduled";
+  const d = new Date(`${isoDate}T12:00:00`);
+  if (Number.isNaN(d.getTime())) return isoDate;
+  return d.toLocaleDateString(de ? "de-DE" : "en-US", {
+    weekday: "long",
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+  });
+}
+
+function renderScheduleWorkspace() {
+  const pf = state.portfolio;
+  const kpiGrid = document.getElementById("planKpiGrid");
+  const tbody = document.getElementById("scheduleTableBody");
+  if (!pf || !tbody) return;
+  const de = state.lang === "de";
+  const allSched = pf.schedule || [];
+
+  const wealth = pf.total_wealth_eur || 0;
+  const core90 = wealth * 0.9;
+  const spec10 = wealth * 0.1;
+  const openItems = allSched.filter((s) => s.status !== "DONE");
+  const activeOrders = allSched.filter((s) => s.status === "ORDER_ACTIVE");
+  const doneItems = allSched.filter((s) => s.status === "DONE");
+  const sellTotal = openItems
+    .filter((s) => s.order_type === "SELL" || s.order_type === "LIMIT_SELL")
+    .reduce((acc, s) => acc + (s.est_total_eur || 0), 0);
+  const buyTotal = openItems
+    .filter((s) => s.order_type === "BUY" || s.order_type === "LIMIT_BUY")
+    .reduce((acc, s) => acc + (s.est_total_eur || 0), 0);
+
+  if (kpiGrid) {
+    kpiGrid.innerHTML = `
+      <div class="kpi-card">
+        <div class="kpi-label"><span>90% STRUKTUR-DEPOT</span> <span>CORE</span></div>
+        <div class="kpi-val">${fmtEur(core90)}</div>
+        <div class="kpi-sub">Zielbasis (Big Tech, Moat, Dividende, Cash/Gold)</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label"><span>10% ZOCKER-SLEEVE</span> <span>MAX 5×2K</span></div>
+        <div class="kpi-val">${fmtEur(spec10)}</div>
+        <div class="kpi-sub">Erst nach Umbau · Strikt mit Stop-Loss &amp; TP</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label"><span>MONATLICHE SPARRATE</span> <span>FLOW</span></div>
+        <div class="kpi-val text-success">500 – 1.000 €</div>
+        <div class="kpi-sub">70% Cash/Rebalancing · 30% Euwax Gold II</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label"><span>GEPLANTE VERKÄUFE</span> <span>OFFEN</span></div>
+        <div class="kpi-val text-danger">${fmtEur(sellTotal)}</div>
+        <div class="kpi-sub">Freiwerdende Liquidität aus Exits &amp; Tranchen</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label"><span>GEPLANTE KÄUFE / LIMITS</span> <span>OFFEN</span></div>
+        <div class="kpi-val text-success">${fmtEur(buyTotal)}</div>
+        <div class="kpi-sub">Aufstockungen (TSMC, AMZN, META, Core)</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label"><span>ORDER-FORTSCHRITT</span> <span>STATUS</span></div>
+        <div class="kpi-val">${doneItems.length} / ${allSched.length}</div>
+        <div class="kpi-sub">Offen: <strong>${openItems.length}</strong> · In TR aktiv: <strong>${activeOrders.length}</strong></div>
+      </div>
+    `;
+  }
+
+  // Dynamic Wave filter pills in Plan Tab
+  const dynWrap = document.getElementById("dynamicSchedWavePills");
+  if (dynWrap) {
+    const wMap = new Map();
+    allSched.forEach((s) => {
+      const w = (s.wave || "").trim();
+      if (w) wMap.set(w, (wMap.get(w) || 0) + 1);
+    });
+    dynWrap.innerHTML = Array.from(wMap.entries())
+      .map(([w, cnt]) => {
+        const fk = `SWAVE:${w}`;
+        return `<button type="button" class="filter-pill dyn-swave-pill ${state.scheduleFilter === fk ? "active" : ""}" data-sfilter="${escapeXml(fk)}">${escapeXml(w)} (${cnt})</button>`;
+      })
+      .join("");
+    dynWrap.querySelectorAll(".dyn-swave-pill").forEach((b) => {
+      b.addEventListener("click", () => {
+        state.scheduleFilter = b.dataset.sfilter;
+        document.querySelectorAll("#planFilterPills .filter-pill").forEach((x) => x.classList.toggle("active", x === b));
+        renderScheduleWorkspace();
+      });
+    });
+  }
+
+  const q = state.scheduleSearch.trim().toLowerCase();
+  const filtered = allSched.filter((s) => {
+    if (state.scheduleFilter === "OPEN" && s.status === "DONE") return false;
+    if (state.scheduleFilter === "ACTIVE" && s.status !== "ORDER_ACTIVE") return false;
+    if (state.scheduleFilter === "DONE" && s.status !== "DONE") return false;
+    if (state.scheduleFilter === "SELLS" && !s.order_type.includes("SELL")) return false;
+    if (state.scheduleFilter === "BUYS" && !s.order_type.includes("BUY") && s.order_type !== "SPARPLAN") return false;
+    if (state.scheduleFilter.startsWith("SWAVE:") && s.wave !== state.scheduleFilter.slice(6)) return false;
+
+    if (q) {
+      const hay = `${s.exec_date} ${s.time_window} ${s.wave} ${s.order_type} ${s.symbol} ${s.display_symbol} ${s.name} ${s.notes}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  if (!filtered.length) {
+    tbody.innerHTML = `<tr><td colspan="9" class="empty-state">${de ? "Keine Orders in diesem Filter." : "No scheduled orders in this filter."}</td></tr>`;
+    return;
+  }
+
+  const otypeLabel = (ot) => {
+    const map = de
+      ? { SELL: "🔴 DIREKT-VERKAUF", LIMIT_SELL: "🟠 TR LIMIT-SELL", BUY: "🟢 DIREKT-KAUF", LIMIT_BUY: "🎯 TR LIMIT-BUY", SPARPLAN: "🔄 SPARPLAN" }
+      : { SELL: "🔴 SELL", LIMIT_SELL: "🟠 LIMIT SELL", BUY: "🟢 BUY", LIMIT_BUY: "🎯 LIMIT BUY", SPARPLAN: "🔄 SAVINGS PLAN" };
+    return map[ot] || ot;
+  };
+
+  let lastDate = null;
+  const htmlRows = [];
+  filtered.forEach((s) => {
+    if (s.exec_date !== lastDate) {
+      lastDate = s.exec_date;
+      const dayCount = filtered.filter((x) => x.exec_date === lastDate).length;
+      htmlRows.push(`
+        <tr class="sched-group-tr">
+          <td colspan="9">📅 ${escapeXml(formatGermanDateHeading(s.exec_date, de))} <span class="muted" style="font-weight:500;margin-left:8px;">(${dayCount} ${dayCount === 1 ? "Order / Aktion" : "Orders / Aktionen"})</span></td>
+        </tr>
+      `);
+    }
+
+    const wt = extractWaveTag(s.wave) || { label: s.wave || "--", cls: "wave-CORE" };
+    const distCls = Math.abs(s.distance_pct) <= 3.5 ? "text-success" : "muted";
+    const qtyPriceTxt = s.shares > 0
+      ? `${s.shares} Stk. × <input type="number" step="0.01" class="wl-num-inp sc-edit-price" data-sid="${s.id}" value="${s.target_price_eur}" />`
+      : `${fmtEur(s.budget_eur)} (${de ? "Budget" : "Budget"})`;
+
+    htmlRows.push(`
+      <tr class="sched-row-${s.status}" data-sid="${s.id}">
+        <td>
+          <select class="sched-status-sel st-${s.status}" data-sid="${s.id}">
+            <option value="PENDING" ${s.status === "PENDING" ? "selected" : ""}>⏳ ${de ? "Offen" : "Pending"}</option>
+            <option value="ORDER_ACTIVE" ${s.status === "ORDER_ACTIVE" ? "selected" : ""}>📌 ${de ? "In TR aktiv" : "Order Live"}</option>
+            <option value="DONE" ${s.status === "DONE" ? "selected" : ""}>✓ ${de ? "Erledigt" : "Done"}</option>
+          </select>
+        </td>
+        <td>
+          <input type="date" class="input sc-edit-date" data-sid="${s.id}" value="${escapeXml(s.exec_date)}" style="padding:2px 5px;font-size:11.5px;width:126px;font-family:'JetBrains Mono',monospace;" />
+          ${s.time_window ? `<div class="sec-cell-sub">⏰ ${escapeXml(s.time_window)}</div>` : ""}
+        </td>
+        <td><span class="wave-badge ${wt.cls}">${escapeXml(s.wave || "--")}</span></td>
+        <td><span class="otype-badge otype-${s.order_type}">${otypeLabel(s.order_type)}</span></td>
+        <td>
+          <div class="sec-cell-main">${escapeXml(s.name)}</div>
+          <div class="sec-cell-sub"><strong>${escapeXml(s.display_symbol || s.symbol)}</strong>${s.stop_loss_eur > 0 ? ` · <span class="text-danger">SL: ${fmtEur(s.stop_loss_eur)}</span>` : ""}</div>
+        </td>
+        <td class="num">
+          <div>${qtyPriceTxt}</div>
+          <div class="sec-cell-sub">Volumen: <strong>${fmtEur(s.est_total_eur)}</strong></div>
+        </td>
+        <td class="num">
+          <div><strong>${s.current_price_eur > 0 ? fmtEur(s.current_price_eur) : "--"}</strong></div>
+          <div class="${distCls}" style="font-size:11px;">${s.current_price_eur > 0 && s.target_price_eur > 0 ? `${de ? "Abstand" : "Dist"}: ${fmtPct(s.distance_pct)}` : "--"}</div>
+        </td>
+        <td>
+          <input type="text" class="plan-inline-note sc-edit-notes" data-sid="${s.id}" value="${escapeXml(s.notes || "")}" />
+        </td>
+        <td>
+          <div class="row-actions">
+            <button type="button" class="btn btn-xs btn-primary sc-btn-chart" data-sym="${escapeXml(s.symbol)}">Chart ↗</button>
+            <button type="button" class="btn btn-xs btn-ghost sc-btn-del" data-sid="${s.id}">×</button>
+          </div>
+        </td>
+      </tr>
+    `);
+  });
+
+  tbody.innerHTML = htmlRows.join("");
+
+  tbody.querySelectorAll(".sched-status-sel").forEach((sel) => {
+    sel.addEventListener("change", async () => {
+      await fetch(`/api/portfolio/schedule/${sel.dataset.sid}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: sel.value }),
+      });
+      await loadPortfolio();
+    });
+  });
+  tbody.querySelectorAll(".sc-edit-price").forEach((inp) => {
+    inp.addEventListener("change", async () => {
+      await fetch(`/api/portfolio/schedule/${inp.dataset.sid}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ target_price_eur: parseFloat(inp.value || "0") }),
+      });
+      await loadPortfolio();
+    });
+  });
+  tbody.querySelectorAll(".sc-edit-date").forEach((inp) => {
+    inp.addEventListener("change", async () => {
+      await fetch(`/api/portfolio/schedule/${inp.dataset.sid}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ exec_date: inp.value }),
+      });
+      await loadPortfolio();
+    });
+  });
+  tbody.querySelectorAll(".sc-edit-notes").forEach((inp) => {
+    inp.addEventListener("change", async () => {
+      await fetch(`/api/portfolio/schedule/${inp.dataset.sid}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ notes: inp.value }),
+      });
+      inp.classList.add("saved-flash");
+      setTimeout(() => inp.classList.remove("saved-flash"), 900);
+    });
+  });
+  tbody.querySelectorAll(".sc-btn-chart").forEach((btn) => {
+    btn.addEventListener("click", () => openSymbolInChartRadar(btn.dataset.sym));
+  });
+  tbody.querySelectorAll(".sc-btn-del").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      await fetch(`/api/portfolio/schedule/${btn.dataset.sid}`, { method: "DELETE" });
+      await loadPortfolio();
+    });
+  });
+}
+
+/* ============================================================================
+   VIEW 4: MULTI-SOURCE DEPOT NEWS & MCP AGENT REPORT WORKSPACE
+   ============================================================================ */
+async function loadDepotNews() {
+  const grid = document.getElementById("depotNewsGrid");
+  const strip = document.getElementById("newsEarningsStrip");
+  const btn = document.getElementById("btnRefreshDepotNews");
+  if (btn) btn.disabled = true;
+  if (grid) grid.innerHTML = `<div class="empty-state">Scanne Live-Schlagzeilen über Google News RSS &amp; Yahoo Finance...</div>`;
+  try {
+    const params = new URLSearchParams({
+      scope: state.newsScope,
+      lang: state.newsLang,
+      limit_tickers: state.newsScope === "all" ? "25" : "15",
+      per_ticker: "3",
+    });
+    const res = await fetch(`/api/portfolio/news?${params}`);
+    if (!res.ok) return;
+    state.depotNewsData = await res.json();
+    renderDepotNewsWorkspace();
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+function renderDepotNewsWorkspace() {
+  const data = state.depotNewsData;
+  const grid = document.getElementById("depotNewsGrid");
+  const strip = document.getElementById("newsEarningsStrip");
+  const pre = document.getElementById("newsBriefingPre");
+  const symSel = document.getElementById("newsSymbolSelect");
+  if (!data || !grid) return;
+
+  const feed = data.news_feed || { articles: [], upcoming_earnings: [], sources_used: [] };
+  if (pre) pre.textContent = data.markdown_report || "";
+
+  // Populate Ticker Dropdown
+  if (symSel) {
+    const prev = state.newsSymbolFilter;
+    const seen = new Map();
+    (feed.articles || []).forEach((a) => {
+      if (!seen.has(a.symbol)) seen.set(a.symbol, `${a.display_symbol || a.symbol} — ${a.name}`);
+    });
+    symSel.innerHTML = `<option value="">Alle gescannten Aktien (${seen.size})</option>` +
+      Array.from(seen.entries()).map(([sym, lbl]) => `<option value="${escapeXml(sym)}" ${sym === prev ? "selected" : ""}>${escapeXml(lbl)}</option>`).join("");
+  }
+
+  // Earnings Strip
+  if (strip) {
+    const earns = feed.upcoming_earnings || [];
+    const srcTxt = `<span class="metric-chip">Quellen: <strong>${escapeXml((feed.sources_used || []).join(" + "))}</strong> (${feed.articles_count || 0} Artikel)</span>`;
+    if (!earns.length) {
+      strip.innerHTML = `${srcTxt} <span class="muted">Keine unmittelbar bevorstehenden Quartalszahlen in den nächsten 60 Tagen gemeldet.</span>`;
+    } else {
+      const chips = earns.slice(0, 7).map((e) => {
+        const urgent = e.days_to_earnings <= 7 ? `style="border:1px solid var(--red);"` : "";
+        return `<span class="metric-chip" ${urgent}>📅 <strong>${escapeXml(e.display_symbol)}</strong>: ${e.earnings_date} (<strong>in ${e.days_to_earnings}d</strong>)</span>`;
+      }).join("");
+      strip.innerHTML = `<div style="display:flex;gap:7px;flex-wrap:wrap;align-items:center;"><strong>Earnings-Radar:</strong> ${chips} ${srcTxt}</div>`;
+    }
+  }
+
+  const q = state.newsSearch.trim().toLowerCase();
+  const articles = (feed.articles || []).filter((a) => {
+    if (state.newsTag !== "ALL" && a.tag !== state.newsTag) return false;
+    if (state.newsSymbolFilter && a.symbol !== state.newsSymbolFilter) return false;
+    if (q && !`${a.title} ${a.name} ${a.display_symbol} ${a.publisher}`.toLowerCase().includes(q)) return false;
+    return true;
+  });
+
+  if (!articles.length) {
+    grid.innerHTML = `<div class="empty-state">Keine passenden News für diesen Filter gefunden.</div>`;
+    return;
+  }
+
+  grid.innerHTML = articles
+    .map((a) => {
+      const dayCls = a.day_change_pct >= 0 ? "text-success" : "text-danger";
+      const wt = extractWaveTag(a.plan_notes);
+      return `
+        <article class="dnews-card">
+          <div>
+            <div class="dnews-top">
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                <strong style="font-size:12px;color:var(--text-strong);">${escapeXml(a.display_symbol)}</strong>
+                <span class="${dayCls}" style="font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:600;">${fmtPct(a.day_change_pct)}</span>
+                ${a.weight_pct > 0 ? `<span class="muted" style="font-size:11px;">(${a.weight_pct.toFixed(1)}% Depot)</span>` : ""}
+                ${wt ? `<span class="wave-badge ${wt.cls}">${escapeXml(wt.label)}</span>` : ""}
+              </div>
+              <span class="ntag-pill ntag-${a.tag}">${a.tag}</span>
+            </div>
+            <div style="margin-top:6px;">
+              <a href="${escapeXml(a.link || "#")}" target="_blank" rel="noopener noreferrer" class="dnews-title">${escapeXml(a.title)}</a>
+            </div>
+          </div>
+          <div class="dnews-foot">
+            <span><strong>${escapeXml(a.publisher)}</strong> · ${escapeXml(a.published_at || "")}</span>
+            <button type="button" class="btn btn-xs btn-ghost dn-btn-chart" data-sym="${escapeXml(a.symbol)}">Chart ↗</button>
+          </div>
+        </article>
+      `;
+    })
+    .join("");
+
+  grid.querySelectorAll(".dn-btn-chart").forEach((btn) => {
+    btn.addEventListener("click", () => openSymbolInChartRadar(btn.dataset.sym));
+  });
 }
 
 /* ============================================================================
@@ -1571,6 +2307,10 @@ function updateMcpDefaultArgs() {
     sample = { symbol: sym, currency_mode: state.currencyMode };
   } else if (toolName === "rradar_get_portfolio_overview") {
     sample = {};
+  } else if (toolName === "rradar_get_portfolio_news") {
+    sample = { scope: "top", lang: "both", limit_tickers: 12, per_ticker: 3 };
+  } else if (toolName === "rradar_generate_depot_news_report") {
+    sample = { scope: "top", lang: "both", limit_tickers: 15 };
   }
   const inp = document.getElementById("mcpArgsInput");
   if (inp) inp.value = JSON.stringify(sample);
@@ -2031,6 +2771,50 @@ function drawChartOverlays(analysis) {
     });
   }
 
+  // 1b. Personal Wishlist Entry / Stop Lines (when symbol is on Buy-Wishlist & EUR mode active)
+  if (analysis.currency === "EUR" && state.portfolio && state.portfolio.wishlist) {
+    const wlItem = state.portfolio.wishlist.find((w) => w.symbol.toUpperCase() === analysis.symbol.toUpperCase());
+    const hasBuySteps = analysis.holding && (analysis.holding.plan_steps || []).some((s) => s.side === "BUY");
+    if (wlItem && !hasBuySteps) {
+      if (wlItem.limit1_eur > 0) {
+        priceLines.push(
+          candleSeries.createPriceLine({
+            price: wlItem.limit1_eur,
+            color: "#10b981",
+            lineWidth: 2,
+            lineStyle: LightweightCharts.LineStyle.Dashed,
+            axisLabelVisible: true,
+            title: `WISHLIST BUY #1`,
+          })
+        );
+      }
+      if (wlItem.limit2_eur > 0) {
+        priceLines.push(
+          candleSeries.createPriceLine({
+            price: wlItem.limit2_eur,
+            color: "#14b8a6",
+            lineWidth: 1,
+            lineStyle: LightweightCharts.LineStyle.Dotted,
+            axisLabelVisible: true,
+            title: `WISHLIST BUY #2`,
+          })
+        );
+      }
+      if (wlItem.stop_loss_eur > 0 && !analysis.holding) {
+        priceLines.push(
+          candleSeries.createPriceLine({
+            price: wlItem.stop_loss_eur,
+            color: "#ef4444",
+            lineWidth: 1,
+            lineStyle: LightweightCharts.LineStyle.Dotted,
+            axisLabelVisible: true,
+            title: `WISHLIST SL`,
+          })
+        );
+      }
+    }
+  }
+
   // 2. Optional Auto-Fibonacci Retracement Levels
   if (showFib && analysis.fibonacci && analysis.fibonacci.levels) {
     analysis.fibonacci.levels.forEach((fl) => {
@@ -2316,6 +3100,8 @@ function applyTranslations() {
   renderScanList();
   renderPortfolioQuickTable();
   if (state.view === "depot") renderDepotDashboard();
+  if (state.view === "plan") renderScheduleWorkspace();
+  if (state.view === "news" && state.depotNewsData) renderDepotNewsWorkspace();
   if (state.activeAnalysis) renderTickerDetails(state.activeAnalysis, false);
   if (state.activeAiResult) renderAiResult(state.activeAiResult);
   if (state.activeBacktest) renderBacktestStats(state.activeBacktest);
@@ -2628,6 +3414,140 @@ async function bootstrap() {
   });
   document.getElementById("btnScanPortfolio").addEventListener("click", sendTopHoldingsToRadar);
   document.getElementById("btnDepotToRadar").addEventListener("click", sendTopHoldingsToRadar);
+  document.getElementById("btnScrollWishlist")?.addEventListener("click", () => {
+    document.getElementById("wishlistSection")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+
+  // Wishlist Controls
+  document.querySelectorAll("#wishlistFilterPills .filter-pill").forEach((p) => {
+    p.addEventListener("click", () => {
+      state.wishlistFilter = p.dataset.wfilter;
+      document.querySelectorAll("#wishlistFilterPills .filter-pill").forEach((x) => x.classList.toggle("active", x === p));
+      renderWishlistTable();
+    });
+  });
+  document.getElementById("btnWishlistToRadar")?.addEventListener("click", () => {
+    const syms = (state.portfolio?.wishlist || []).slice(0, 20).map((w) => toInputAlias({ ticker: w.symbol }));
+    if (!syms.length) return;
+    document.getElementById("symbolsInput").value = syms.join(", ");
+    switchView("radar");
+    runWatchlistScan();
+  });
+  document.getElementById("btnAddWishlist")?.addEventListener("click", async (ev) => {
+    const sym = document.getElementById("wlSymbol").value.trim();
+    if (!sym) return;
+    const btn = ev.currentTarget;
+    btn.disabled = true;
+    try {
+      const lim1 = parseFloat(document.getElementById("wlLimit1").value || "0");
+      const r = await fetch("/api/portfolio/wishlist", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          symbol: sym,
+          intent: document.getElementById("wlIntent").value,
+          theme: document.getElementById("wlTheme").value.trim(),
+          target_budget_eur: parseFloat(document.getElementById("wlBudget").value || "0"),
+          limit1_eur: lim1,
+          notes: document.getElementById("wlNotes").value.trim(),
+          auto_zones: lim1 <= 0,
+        }),
+      });
+      if (r.ok) {
+        ["wlSymbol", "wlTheme", "wlBudget", "wlLimit1", "wlNotes"].forEach((id) => {
+          document.getElementById(id).value = "";
+        });
+        await loadPortfolio();
+      }
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  // View 3: Chronological Order & Execution Schedule Controls
+  const scDateInp = document.getElementById("scDate");
+  if (scDateInp && !scDateInp.value) scDateInp.value = new Date().toISOString().slice(0, 10);
+  document.getElementById("btnPlanToDepot")?.addEventListener("click", () => switchView("depot"));
+  document.getElementById("btnPlanRefresh")?.addEventListener("click", loadPortfolio);
+  document.querySelectorAll("#planFilterPills .filter-pill").forEach((p) => {
+    p.addEventListener("click", () => {
+      state.scheduleFilter = p.dataset.sfilter;
+      document.querySelectorAll("#planFilterPills .filter-pill").forEach((x) => x.classList.toggle("active", x === p));
+      renderScheduleWorkspace();
+    });
+  });
+  document.getElementById("planSearchInput")?.addEventListener("input", (e) => {
+    state.scheduleSearch = e.target.value;
+    renderScheduleWorkspace();
+  });
+  document.getElementById("btnAddSchedule")?.addEventListener("click", async () => {
+    const sym = document.getElementById("scSymbol").value.trim();
+    if (!sym) return;
+    const r = await fetch("/api/portfolio/schedule", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        exec_date: document.getElementById("scDate").value,
+        time_window: document.getElementById("scWindow").value.trim(),
+        wave: document.getElementById("scWave").value.trim(),
+        order_type: document.getElementById("scType").value,
+        symbol: sym,
+        shares: parseFloat(document.getElementById("scShares").value || "0"),
+        target_price_eur: parseFloat(document.getElementById("scPrice").value || "0"),
+        stop_loss_eur: parseFloat(document.getElementById("scStop").value || "0"),
+        notes: document.getElementById("scNotes").value.trim(),
+      }),
+    });
+    if (r.ok) {
+      ["scSymbol", "scShares", "scPrice", "scStop", "scNotes"].forEach((id) => {
+        document.getElementById(id).value = "";
+      });
+      await loadPortfolio();
+    }
+  });
+
+  // View 4: Multi-Source Depot News & MCP Briefing Controls
+  document.querySelectorAll("#newsScopeGroup .mini-seg").forEach((b) => {
+    b.addEventListener("click", () => {
+      state.newsScope = b.dataset.nscope;
+      state.newsSymbolFilter = "";
+      document.querySelectorAll("#newsScopeGroup .mini-seg").forEach((x) => x.classList.toggle("active", x === b));
+      loadDepotNews();
+    });
+  });
+  document.querySelectorAll("#newsLangGroup .mini-seg").forEach((b) => {
+    b.addEventListener("click", () => {
+      state.newsLang = b.dataset.nlang;
+      document.querySelectorAll("#newsLangGroup .mini-seg").forEach((x) => x.classList.toggle("active", x === b));
+      loadDepotNews();
+    });
+  });
+  document.querySelectorAll("#newsTagPills .filter-pill").forEach((p) => {
+    p.addEventListener("click", () => {
+      state.newsTag = p.dataset.ntag;
+      document.querySelectorAll("#newsTagPills .filter-pill").forEach((x) => x.classList.toggle("active", x === p));
+      renderDepotNewsWorkspace();
+    });
+  });
+  document.getElementById("newsSymbolSelect")?.addEventListener("change", (e) => {
+    state.newsSymbolFilter = e.target.value;
+    renderDepotNewsWorkspace();
+  });
+  document.getElementById("newsSearchInput")?.addEventListener("input", (e) => {
+    state.newsSearch = e.target.value;
+    renderDepotNewsWorkspace();
+  });
+  document.getElementById("btnRefreshDepotNews")?.addEventListener("click", loadDepotNews);
+  document.getElementById("btnToggleBriefingBox")?.addEventListener("click", () => {
+    document.getElementById("newsBriefingCard")?.classList.toggle("hidden");
+  });
+  document.getElementById("btnCloseBriefingBox")?.addEventListener("click", () => {
+    document.getElementById("newsBriefingCard")?.classList.add("hidden");
+  });
+  document.getElementById("btnCopyBriefingMd")?.addEventListener("click", () => {
+    const txt = document.getElementById("newsBriefingPre")?.textContent || "";
+    if (txt) navigator.clipboard.writeText(txt);
+  });
 
   document.getElementById("btnToggleAddModal").addEventListener("click", () => {
     document.getElementById("depotEditDrawer").classList.toggle("hidden");

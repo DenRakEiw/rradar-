@@ -8,6 +8,8 @@ BuyZoneStatus = Literal["IN_ZONE", "APPROACHING", "LIMIT_WAIT"]
 CurrencyMode = Literal["NATIVE", "EUR"]
 PlanAction = Literal["HOLD", "SELL", "REBUY", "SELL_REBUY"]
 PlanStepSide = Literal["SELL", "BUY", "STOP"]
+WishlistIntent = Literal["NEW", "ADD", "SPEC"]
+ScheduleOrderType = Literal["SELL", "BUY", "LIMIT_SELL", "LIMIT_BUY", "SPARPLAN"]
 
 
 class BilingualText(BaseModel):
@@ -126,6 +128,55 @@ class HoldingSnapshot(BaseModel):
     plan_action: PlanAction = "HOLD"
     plan_notes: str = ""
     plan_steps: list[PlanStep] = Field(default_factory=list)
+
+
+class WishlistItem(BaseModel):
+    symbol: str
+    display_symbol: str = ""
+    name: str
+    intent: WishlistIntent = "NEW"
+    theme: str = ""
+    target_budget_eur: float = 0.0
+    current_price_eur: float = 0.0
+    day_change_pct: float = 0.0
+    zone1_low_eur: float = 0.0
+    zone1_high_eur: float = 0.0
+    limit1_eur: float = 0.0
+    zone2_low_eur: float = 0.0
+    zone2_high_eur: float = 0.0
+    limit2_eur: float = 0.0
+    stop_loss_eur: float = 0.0
+    target_sell_eur: float = 0.0
+    distance_to_z1_pct: float = 0.0
+    distance_to_limit1_pct: float = 0.0
+    z1_status: Literal["IN_ZONE", "NEAR", "WAIT"] = "WAIT"
+    est_shares_z1: float = 0.0
+    rr_est: float = 0.0
+    owned_shares: float = 0.0
+    owned_value_eur: float = 0.0
+    owned_buy_in_eur: float = 0.0
+    notes: str = ""
+
+
+class ScheduleItem(BaseModel):
+    id: int
+    exec_date: str
+    time_window: str = ""
+    wave: str = ""
+    order_type: ScheduleOrderType = "SELL"
+    symbol: str
+    display_symbol: str = ""
+    name: str = ""
+    shares: float = 0.0
+    target_price_eur: float = 0.0
+    stop_loss_eur: float = 0.0
+    budget_eur: float = 0.0
+    current_price_eur: float = 0.0
+    distance_pct: float = 0.0
+    est_total_eur: float = 0.0
+    status: Literal["PENDING", "ORDER_ACTIVE", "DONE"] = "PENDING"
+    notes: str = ""
+    sort_order: int = 0
 
 
 class AllocationSlice(BaseModel):

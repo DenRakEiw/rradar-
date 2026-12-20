@@ -25,6 +25,9 @@ def test_mcp_jsonrpc_initialize_and_tools_list():
         "rradar_analyze_buy_zones",
         "rradar_backtest_strategy",
         "rradar_check_guardrails_and_news",
+        "rradar_get_portfolio_overview",
+        "rradar_get_portfolio_news",
+        "rradar_generate_depot_news_report",
     }.issubset(tool_names)
 
     res_resp = handle_mcp_jsonrpc(

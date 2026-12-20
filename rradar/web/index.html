@@ -24,7 +24,7 @@
         <span class="brand-name">rradar</span>
       </div>
 
-      <!-- PRIMARY WORKSPACE SWITCHER: CHART RADAR vs. FULL DEPOT DASHBOARD -->
+      <!-- PRIMARY WORKSPACE SWITCHER: CHART RADAR vs. FULL DEPOT DASHBOARD vs. EXECUTION PLAN -->
       <div class="view-switch" id="viewSwitch">
         <button class="view-btn active" data-view="radar">
           <span data-i18n="navRadar">Chart &amp; CRV Radar</span>
@@ -32,6 +32,13 @@
         <button class="view-btn" data-view="depot">
           <span data-i18n="navDepot">Depotübersicht</span>
           <span id="navDepotCount" class="nav-count-badge">0</span>
+        </button>
+        <button class="view-btn" data-view="plan">
+          <span data-i18n="navPlan">Order- &amp; Zeitplan</span>
+          <span id="navPlanCount" class="nav-count-badge">0</span>
+        </button>
+        <button class="view-btn" data-view="news">
+          <span data-i18n="navNews">Depot-News</span>
         </button>
       </div>
     </div>
@@ -442,6 +449,9 @@
         <a href="/api/portfolio/export.csv" class="btn btn-sm btn-ghost" style="text-decoration:none;">
           ↓ <span data-i18n="btnExportCsv">PP-CSV Export</span>
         </a>
+        <button id="btnScrollWishlist" class="btn btn-sm btn-ghost">
+          🎯 <span data-i18n="btnWishlistJump">Kauf-Wishlist</span> (<span id="wishlistJumpCount">0</span>)
+        </button>
         <button id="btnDepotToRadar" class="btn btn-sm btn-accent">
           <span data-i18n="scanPfBtn">Send Top Holdings to Radar</span> →
         </button>
@@ -578,15 +588,17 @@
       <div class="depot-table-toolbar">
         <div class="filter-pills" id="depotFilterPills">
           <button class="filter-pill active" data-pfilter="ALL" data-i18n="fltAll">All</button>
+          <button class="filter-pill" data-pfilter="NEAR_TARGET" data-i18n="fltNearTarget">⚡ Near Target</button>
           <button class="filter-pill" data-pfilter="PLANNED" data-i18n="fltPlanned">Planned Orders</button>
           <button class="filter-pill" data-pfilter="STOCK" data-i18n="fltStocks">Stocks</button>
           <button class="filter-pill" data-pfilter="ETF_GOLD" data-i18n="fltEtfGold">ETFs &amp; Gold</button>
           <button class="filter-pill" data-pfilter="WINNERS" data-i18n="fltWinners">🟢 Winners</button>
           <button class="filter-pill" data-pfilter="LOSSES" data-i18n="fltLosses">🔴 Loss-Harvest</button>
           <button class="filter-pill" data-pfilter="MINIS" data-i18n="fltMinis">🧹 Minis (&lt; 1,500 €)</button>
+          <span id="dynamicWavePills" style="display:inline-flex;gap:5px;flex-wrap:wrap;"></span>
         </div>
         <div class="depot-search-wrap">
-          <input id="depotSearchInput" type="text" class="input" placeholder="Search Name, Ticker, ISIN, Sector..." />
+          <input id="depotSearchInput" type="text" class="input" placeholder="Search Name, Ticker, Welle A/B, Comment..." />
         </div>
       </div>
 
@@ -602,13 +614,217 @@
               <th class="sortable num" data-sort="day_change_eur"><span data-i18n="pfColDay">Day Change</span> <span class="sort-ind"></span></th>
               <th class="sortable num active-sort" data-sort="market_value_eur"><span data-i18n="pfColValue">Value &amp; Weight</span> <span class="sort-ind">▼</span></th>
               <th class="sortable num" data-sort="pnl_eur"><span data-i18n="pfColPnl">Total Change</span> <span class="sort-ind"></span></th>
-              <th data-i18n="pfColPlan">Strategy &amp; Steps (Targets)</th>
+              <th data-i18n="pfColPlan">Strategy, Target Zones &amp; Comment</th>
               <th data-i18n="pfColActions">Signal &amp; Actions</th>
             </tr>
           </thead>
           <tbody id="depotFullTableBody"></tbody>
         </table>
       </div>
+    </section>
+
+    <!-- BUY WISHLIST & REBUY RADAR (NEW ENTRIES, CORE TOP-UPS & 10% SPECULATIVE SLOTS) -->
+    <section class="depot-table-card wishlist-card" id="wishlistSection">
+      <div class="depot-table-toolbar wishlist-header-bar">
+        <div>
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+            <h2 class="wishlist-title" data-i18n="wishTitle">🎯 Buy-Wishlist &amp; Rebuy Target Zones</h2>
+            <div id="wishlistSummaryChips" style="display:flex;gap:6px;flex-wrap:wrap;"></div>
+          </div>
+          <p class="muted" style="font-size:11.5px;margin-top:2px;" data-i18n="wishSub">
+            Target entry zones (EUR) for new positions, 90% Core top-ups &amp; 10% speculative setups with Stop-Loss &amp; Sell zones.
+          </p>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          <div class="filter-pills" id="wishlistFilterPills">
+            <button class="filter-pill active" data-wfilter="ALL" data-i18n="fltAll">All</button>
+            <button class="filter-pill" data-wfilter="NEW" data-i18n="wishFltNew">🚀 New Entries</button>
+            <button class="filter-pill" data-wfilter="ADD" data-i18n="wishFltAdd">➕ Core Top-Ups</button>
+            <button class="filter-pill" data-wfilter="SPEC" data-i18n="wishFltSpec">🎲 10% Spec Slots</button>
+            <button class="filter-pill" data-wfilter="ACTIVE" data-i18n="wishFltActive">🟢 In / Near Zone</button>
+          </div>
+          <button id="btnWishlistToRadar" class="btn btn-xs btn-accent">
+            <span data-i18n="wishToRadarBtn">Scan Wishlist in Radar</span> →
+          </button>
+        </div>
+      </div>
+
+      <!-- QUICK ADD WISHLIST ROW -->
+      <div class="wishlist-add-bar">
+        <input id="wlSymbol" type="text" class="input" placeholder="Ticker (z.B. UBTECH, SYM, BRK-B, EWG2)" style="width:205px;" />
+        <select id="wlIntent" class="input" style="width:175px;">
+          <option value="NEW" data-i18n="wishOptNew">🚀 Neu-Einstieg (90% Core)</option>
+          <option value="ADD" data-i18n="wishOptAdd">➕ Nachkauf (Bestand)</option>
+          <option value="SPEC" data-i18n="wishOptSpec">🎲 10% Zocker-Slot (SL/TP)</option>
+        </select>
+        <input id="wlTheme" type="text" class="input" placeholder="Thema (z.B. Robotics, Core Burggraben)" style="width:190px;" />
+        <input id="wlBudget" type="number" step="100" min="0" class="input" placeholder="Budget (€)" style="width:115px;font-family:'JetBrains Mono',monospace;" />
+        <input id="wlLimit1" type="number" step="0.01" min="0" class="input" placeholder="Limit 1 € (leer = Auto)" style="width:148px;font-family:'JetBrains Mono',monospace;" />
+        <input id="wlNotes" type="text" class="input" placeholder="Kommentar / Strategie (z.B. Switch aus BYD, Sparrate...)" style="flex:1;min-width:210px;" />
+        <button id="btnAddWishlist" class="btn btn-sm btn-primary" data-i18n="wishAddBtn">+ Mit Auto-Kaufzonen anlegen</button>
+      </div>
+
+      <div class="depot-full-table-wrap">
+        <table class="depot-table wishlist-table">
+          <thead>
+            <tr>
+              <th data-i18n="wishColAsset">Candidate &amp; Sleeve</th>
+              <th class="num" data-i18n="pfColPrice">Live Price (€)</th>
+              <th class="num" data-i18n="wishColBudget">Target Budget</th>
+              <th data-i18n="wishColZone1">Buy Zone 1 &amp; Limit 1 (€)</th>
+              <th data-i18n="wishColZone2">Deep Buy Zone 2 (€)</th>
+              <th data-i18n="wishColRisk">Stop-Loss &amp; Target (€)</th>
+              <th data-i18n="wishColNotes">Comment / Execution Plan</th>
+              <th data-i18n="pfColActions">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="wishlistTableBody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <!-- ========================================================================
+       VIEW 3: CHRONOLOGICAL ORDER & EXECUTION PLAN (90% CORE / 10% SPEC / DATES)
+       ======================================================================== -->
+  <main id="planWorkspace" class="depot-workspace hidden">
+    <div class="depot-header-bar">
+      <div>
+        <h1 class="depot-title" data-i18n="planHeroTitle">Order- &amp; Ausführungs-Fahrplan</h1>
+        <p class="muted" data-i18n="planHeroSub">
+          Chronologischer Zeitplan nach Datum, Börsenfenster &amp; Wellen · 90 % Struktur-Depot + 10 % Zocker-Sleeve + monatliche Sparrate
+        </p>
+      </div>
+      <div class="depot-actions-row">
+        <button id="btnPlanToDepot" class="btn btn-sm btn-ghost">← <span data-i18n="navDepot">Depotübersicht</span></button>
+        <button id="btnPlanRefresh" class="btn btn-sm btn-ghost">↻ <span data-i18n="btnRefreshQuotes">Refresh</span></button>
+      </div>
+    </div>
+
+    <!-- PLAN KPI & 90/10 ARCHITECTURE STRIP -->
+    <section class="depot-kpi-grid" id="planKpiGrid"></section>
+
+    <!-- ADD SCHEDULE ORDER BAR -->
+    <section class="depot-table-card">
+      <div class="depot-table-toolbar">
+        <div class="filter-pills" id="planFilterPills">
+          <button class="filter-pill active" data-sfilter="ALL" data-i18n="fltAll">All</button>
+          <button class="filter-pill" data-sfilter="OPEN" data-i18n="planFltOpen">⏳ Open / To Do</button>
+          <button class="filter-pill" data-sfilter="ACTIVE" data-i18n="planFltActive">📌 Limit Active in Broker</button>
+          <button class="filter-pill" data-sfilter="SELLS" data-i18n="planFltSells">🔴 Sells &amp; Exits</button>
+          <button class="filter-pill" data-sfilter="BUYS" data-i18n="planFltBuys">🟢 Buys &amp; Rebuys</button>
+          <button class="filter-pill" data-sfilter="DONE" data-i18n="planFltDone">✓ Completed</button>
+          <span id="dynamicSchedWavePills" style="display:inline-flex;gap:5px;flex-wrap:wrap;"></span>
+        </div>
+        <div class="depot-search-wrap">
+          <input id="planSearchInput" type="text" class="input" placeholder="Datum, Welle A/B, Aktie, Limit..." />
+        </div>
+      </div>
+
+      <div class="wishlist-add-bar">
+        <input id="scDate" type="date" class="input" style="width:142px;font-family:'JetBrains Mono',monospace;" />
+        <input id="scWindow" type="text" class="input" placeholder="Fenster (z.B. 15:35 US)" style="width:145px;" />
+        <input id="scWave" type="text" class="input" placeholder="Welle (z.B. Welle A)" style="width:132px;" />
+        <select id="scType" class="input" style="width:162px;">
+          <option value="SELL">🔴 SELL (Direkt/Tag)</option>
+          <option value="LIMIT_SELL">🟠 LIMIT-SELL (TR Order)</option>
+          <option value="BUY">🟢 BUY (Direkt/Tag)</option>
+          <option value="LIMIT_BUY">🎯 LIMIT-BUY (TR Order)</option>
+          <option value="SPARPLAN">🔄 SPARPLAN (Monatlich)</option>
+        </select>
+        <input id="scSymbol" type="text" class="input" placeholder="Ticker (z.B. RWE.DE)" style="width:135px;" />
+        <input id="scShares" type="number" step="0.01" min="0" class="input" placeholder="Stück" style="width:88px;font-family:'JetBrains Mono',monospace;" />
+        <input id="scPrice" type="number" step="0.01" min="0" class="input" placeholder="Zielkurs (€)" style="width:112px;font-family:'JetBrains Mono',monospace;" />
+        <input id="scStop" type="number" step="0.01" min="0" class="input" placeholder="SL € (opt.)" style="width:98px;font-family:'JetBrains Mono',monospace;" />
+        <input id="scNotes" type="text" class="input" placeholder="Kommentar / Steuer-Check / Reihenfolge..." style="flex:1;min-width:190px;" />
+        <button id="btnAddSchedule" class="btn btn-sm btn-primary" data-i18n="planAddBtn">+ In Plan eintragen</button>
+      </div>
+
+      <div class="depot-full-table-wrap">
+        <table class="depot-table schedule-table">
+          <thead>
+            <tr>
+              <th style="width:115px;" data-i18n="planColStatus">Status</th>
+              <th data-i18n="planColDate">Datum &amp; Zeitfenster</th>
+              <th data-i18n="planColWave">Welle / Block</th>
+              <th data-i18n="planColType">Order-Typ</th>
+              <th data-i18n="pfColAsset">Aktie / Wertpapier</th>
+              <th class="num" data-i18n="planColOrder">Stück × Zielkurs (€)</th>
+              <th class="num" data-i18n="planColLive">Live-Kurs &amp; Abstand</th>
+              <th data-i18n="wishColNotes">Ausführungs-Notiz &amp; Steuer-Hinweis</th>
+              <th data-i18n="pfColActions">Aktion</th>
+            </tr>
+          </thead>
+          <tbody id="scheduleTableBody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <!-- ========================================================================
+       VIEW 4: MULTI-SOURCE DEPOT NEWS & MCP BRIEFING REPORT WORKSPACE
+       ======================================================================== -->
+  <main id="newsWorkspace" class="depot-workspace hidden">
+    <div class="depot-header-bar">
+      <div>
+        <h1 class="depot-title" data-i18n="newsHeroTitle">Depot-News, Earnings-Radar &amp; MCP-Bericht</h1>
+        <p class="muted" data-i18n="newsHeroSub">
+          Live-Scraping über Google News RSS (DE/EN) + Yahoo Finance + Earnings-Kalender · Direkt per MCP für KI-Agenten abrufbar
+        </p>
+      </div>
+      <div class="depot-actions-row">
+        <div class="mini-seg-group" id="newsScopeGroup">
+          <button class="mini-seg active" data-nscope="top" data-i18n="nscopeTop">Top 15 Depot</button>
+          <button class="mini-seg" data-nscope="planned" data-i18n="nscopePlanned">Aktive Wellen / Marken</button>
+          <button class="mini-seg" data-nscope="wishlist" data-i18n="nscopeWishlist">Kauf-Wishlist</button>
+          <button class="mini-seg" data-nscope="all" data-i18n="nscopeAll">Alle (Top 25)</button>
+        </div>
+        <div class="mini-seg-group" id="newsLangGroup">
+          <button class="mini-seg active" data-nlang="both">DE + EN</button>
+          <button class="mini-seg" data-nlang="de">Deutsch</button>
+          <button class="mini-seg" data-nlang="en">English</button>
+        </div>
+        <button id="btnToggleBriefingBox" class="btn btn-sm btn-accent" data-i18n="btnShowMcpReport">📋 MCP-Agenten-Bericht anzeigen</button>
+        <button id="btnRefreshDepotNews" class="btn btn-sm btn-primary">↻ <span data-i18n="btnRefreshQuotes">Aktualisieren</span></button>
+      </div>
+    </div>
+
+    <!-- UPCOMING EARNINGS STRIP -->
+    <section class="depot-sim-bar" id="newsEarningsStrip">
+      <span class="muted">Lade Earnings-Kalender &amp; Schlagzeilen...</span>
+    </section>
+
+    <!-- COLLAPSIBLE MCP & MARKDOWN BRIEFING REPORT BOX -->
+    <section class="depot-card hidden" id="newsBriefingCard">
+      <div class="depot-card-header">
+        <h3>📋 Automatischer Depot- &amp; News-Bericht (MCP Tool: <code>rradar_generate_depot_news_report</code>)</h3>
+        <div style="display:flex;gap:7px;">
+          <button id="btnCopyBriefingMd" class="btn btn-xs btn-ghost">Markdown kopieren</button>
+          <button id="btnCloseBriefingBox" class="btn btn-xs btn-ghost">×</button>
+        </div>
+      </div>
+      <pre id="newsBriefingPre" class="code-pre" style="max-height:300px;white-space:pre-wrap;font-size:12px;"></pre>
+    </section>
+
+    <!-- TICKER QUICK-FILTER CHIPS & NEWS FEED -->
+    <section class="depot-table-card">
+      <div class="depot-table-toolbar">
+        <div class="filter-pills" id="newsTagPills">
+          <button class="filter-pill active" data-ntag="ALL" data-i18n="fltAll">Alle</button>
+          <button class="filter-pill" data-ntag="EARNINGS">📊 Zahlen / Earnings</button>
+          <button class="filter-pill" data-ntag="ANALYST">🎯 Analysten / Kursziele</button>
+          <button class="filter-pill" data-ntag="CATALYST">🚀 KI / Deals / Produkte</button>
+          <button class="filter-pill" data-ntag="DIVIDEND">💰 Dividenden</button>
+          <button class="filter-pill" data-ntag="RISK">⚠️ Risiken / Zölle</button>
+        </div>
+        <div style="display:flex;gap:7px;align-items:center;">
+          <select id="newsSymbolSelect" class="input" style="width:190px;">
+            <option value="">Alle gescannten Aktien</option>
+          </select>
+          <input id="newsSearchInput" type="text" class="input" style="width:220px;" placeholder="Schlagzeilen durchsuchen..." />
+        </div>
+      </div>
+      <div id="depotNewsGrid" class="depot-news-grid"></div>
     </section>
   </main>
 

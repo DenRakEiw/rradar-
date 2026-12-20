@@ -132,11 +132,67 @@ MCP_TOOLS: list[dict[str, Any]] = [
         "name": "rradar_get_portfolio_overview",
         "description": (
             "Read the user's local gitignored SQLite portfolio overview (FIFO Buy-In, live EUR price, "
-            "daily & total P&L, sector/region allocation, cluster risk, and German loss-harvesting pot)."
+            "daily & total P&L, all-time received Dividends, sector/region allocation, Wishlist buy zones, "
+            "chronological Execution Schedule, cluster risk, and German loss-harvesting pot)."
         ),
         "inputSchema": {
             "type": "object",
             "properties": {},
+        },
+    },
+    {
+        "name": "rradar_get_portfolio_news",
+        "description": (
+            "Scrape and aggregate fresh multi-source news headlines (Google News RSS DE/EN + Yahoo Finance + "
+            "Earnings Calendar) across the user's Depot holdings, Planned Wave stocks, or Buy-Wishlist."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "scope": {
+                    "type": "string",
+                    "enum": ["top", "all", "planned", "wishlist"],
+                    "default": "top",
+                    "description": "'top' (largest holdings), 'all' (up to 25 holdings), 'planned' (active sell/rebuy waves), or 'wishlist'.",
+                },
+                "lang": {
+                    "type": "string",
+                    "enum": ["both", "de", "en"],
+                    "default": "both",
+                },
+                "limit_tickers": {"type": "integer", "default": 15},
+                "per_ticker": {"type": "integer", "default": 3},
+                "symbol": {
+                    "type": "string",
+                    "default": "",
+                    "description": "Optional single ticker filter, e.g. 'NVDA' or 'RWE.DE'.",
+                },
+            },
+        },
+    },
+    {
+        "name": "rradar_generate_depot_news_report",
+        "description": (
+            "One-shot MCP tool for AI agents to generate a comprehensive Depot & News Briefing Report: "
+            "combines total wealth, FIFO P&L, total received dividends, active sell/rebuy target alerts, "
+            "chronological order execution schedule, upcoming earnings countdowns, and latest news headlines "
+            "with a ready-to-present Markdown report."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "scope": {
+                    "type": "string",
+                    "enum": ["top", "all", "planned", "wishlist"],
+                    "default": "top",
+                },
+                "lang": {
+                    "type": "string",
+                    "enum": ["both", "de", "en"],
+                    "default": "both",
+                },
+                "limit_tickers": {"type": "integer", "default": 15},
+            },
         },
     },
 ]
@@ -145,13 +201,19 @@ MCP_RESOURCES: list[dict[str, Any]] = [
     {
         "uri": "rradar://presets",
         "name": "rradar Watchlist Presets",
-        "description": "Curated stock universes (US Tech, Robotics & Physical AI, Semiconductors, Global Moats).",
+        "description": "Curated stock & index universes (NASDAQ 100, S&P 500, Dow 30, DAX, Robotics, Semis, Moats).",
         "mimeType": "application/json",
     },
     {
         "uri": "rradar://models/openrouter",
         "name": "rradar OpenRouter Models",
         "description": "Supported Google Gemini, Anthropic Claude, and OpenAI model slugs for OpenRouter.",
+        "mimeType": "application/json",
+    },
+    {
+        "uri": "rradar://portfolio/briefing",
+        "name": "rradar Local Depot & News Briefing",
+        "description": "Live Depot KPIs, Dividends, Wave Plans, Wishlist & Aggregated News Report (local SQLite).",
         "mimeType": "application/json",
     },
 ]
@@ -245,6 +307,28 @@ def execute_mcp_tool(name: str, arguments: dict[str, Any] | None = None) -> dict
 
         return build_portfolio_overview()
 
+    if name == "rradar_get_portfolio_news":
+        from rradar.portfolio import build_portfolio_news_and_briefing
+
+        res = build_portfolio_news_and_briefing(
+            scope=str(args.get("scope", "top")),
+            lang=str(args.get("lang", "both")),
+            limit_tickers=int(args.get("limit_tickers", 15)),
+            per_ticker=int(args.get("per_ticker", 3)),
+            symbol_filter=str(args.get("symbol", "")),
+        )
+        return {"portfolio_summary": res["portfolio_summary"], **res["news_feed"]}
+
+    if name == "rradar_generate_depot_news_report":
+        from rradar.portfolio import build_portfolio_news_and_briefing
+
+        return build_portfolio_news_and_briefing(
+            scope=str(args.get("scope", "top")),
+            lang=str(args.get("lang", "both")),
+            limit_tickers=int(args.get("limit_tickers", 15)),
+            per_ticker=3,
+        )
+
     raise ValueError(f"Unknown MCP tool: '{name}'")
 
 
@@ -253,6 +337,10 @@ def read_mcp_resource(uri: str) -> dict[str, Any]:
         return WATCHLIST_PRESETS
     if uri == "rradar://models/openrouter":
         return {"models": fetch_openrouter_models(live_refresh=False)}
+    if uri == "rradar://portfolio/briefing":
+        from rradar.portfolio import build_portfolio_news_and_briefing
+
+        return build_portfolio_news_and_briefing(scope="top", lang="both", limit_tickers=12, per_ticker=2)
     raise ValueError(f"Unknown MCP resource URI: '{uri}'")
 
 

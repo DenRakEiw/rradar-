@@ -11,7 +11,17 @@ from typing import Any, Literal
 import yfinance as yf
 
 from rradar.config import get_display_symbol, resolve_symbol_alias
-from rradar.models import AllocationSlice, BilingualText, HoldingSnapshot, PlanAction, PlanStep
+from rradar.models import (
+    AllocationSlice,
+    BilingualText,
+    HoldingSnapshot,
+    PlanAction,
+    PlanStep,
+    ScheduleItem,
+    ScheduleOrderType,
+    WishlistIntent,
+    WishlistItem,
+)
 from rradar.providers.market_data import fetch_quotes_batch
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
@@ -273,6 +283,48 @@ def _get_conn(db_path: Path | None = None) -> sqlite3.Connection:
         )
         """
     )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS wishlist (
+            symbol TEXT PRIMARY KEY,
+            name TEXT NOT NULL DEFAULT '',
+            intent TEXT NOT NULL DEFAULT 'NEW',
+            theme TEXT NOT NULL DEFAULT '',
+            target_budget_eur REAL NOT NULL DEFAULT 0.0,
+            zone1_low_eur REAL NOT NULL DEFAULT 0.0,
+            zone1_high_eur REAL NOT NULL DEFAULT 0.0,
+            limit1_eur REAL NOT NULL DEFAULT 0.0,
+            zone2_low_eur REAL NOT NULL DEFAULT 0.0,
+            zone2_high_eur REAL NOT NULL DEFAULT 0.0,
+            limit2_eur REAL NOT NULL DEFAULT 0.0,
+            stop_loss_eur REAL NOT NULL DEFAULT 0.0,
+            target_sell_eur REAL NOT NULL DEFAULT 0.0,
+            notes TEXT NOT NULL DEFAULT '',
+            updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS execution_schedule (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            exec_date TEXT NOT NULL,
+            time_window TEXT NOT NULL DEFAULT '',
+            wave TEXT NOT NULL DEFAULT '',
+            order_type TEXT NOT NULL DEFAULT 'SELL',
+            symbol TEXT NOT NULL,
+            name TEXT NOT NULL DEFAULT '',
+            shares REAL NOT NULL DEFAULT 0.0,
+            target_price_eur REAL NOT NULL DEFAULT 0.0,
+            stop_loss_eur REAL NOT NULL DEFAULT 0.0,
+            budget_eur REAL NOT NULL DEFAULT 0.0,
+            status TEXT NOT NULL DEFAULT 'PENDING',
+            notes TEXT NOT NULL DEFAULT '',
+            sort_order INTEGER NOT NULL DEFAULT 0,
+            updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+        )
+        """
+    )
 
     # Auto-upgrade any non-manual ticker when KNOWN_ISIN_MAP provides a more accurate EUR listing
     rows = conn.execute("SELECT isin, ticker, manual_ticker FROM holdings").fetchall()
@@ -286,10 +338,10 @@ def _get_conn(db_path: Path | None = None) -> sqlite3.Connection:
     return conn
 
 
-def get_cash_eur(db_path: Path | None = None) -> float:
+def get_meta_float(key: str, db_path: Path | None = None) -> float:
     conn = _get_conn(db_path)
     try:
-        row = conn.execute("SELECT value FROM portfolio_meta WHERE key = 'cash_eur'").fetchone()
+        row = conn.execute("SELECT value FROM portfolio_meta WHERE key = ?", (key,)).fetchone()
         return round(float(row["value"]), 2) if row else 0.0
     except Exception:
         return 0.0
@@ -297,18 +349,26 @@ def get_cash_eur(db_path: Path | None = None) -> float:
         conn.close()
 
 
-def set_cash_eur(cash_eur: float, db_path: Path | None = None) -> float:
-    val = round(max(0.0, float(cash_eur)), 2)
+def set_meta_float(key: str, val_eur: float, db_path: Path | None = None) -> float:
+    val = round(float(val_eur), 2)
     conn = _get_conn(db_path)
     try:
         conn.execute(
-            "INSERT OR REPLACE INTO portfolio_meta (key, value) VALUES ('cash_eur', ?)",
-            (str(val),),
+            "INSERT OR REPLACE INTO portfolio_meta (key, value) VALUES (?, ?)",
+            (key, str(val)),
         )
         conn.commit()
         return val
     finally:
         conn.close()
+
+
+def get_cash_eur(db_path: Path | None = None) -> float:
+    return get_meta_float("cash_eur", db_path)
+
+
+def set_cash_eur(cash_eur: float, db_path: Path | None = None) -> float:
+    return set_meta_float("cash_eur", max(0.0, float(cash_eur)), db_path)
 
 
 def resolve_isin_to_ticker(isin: str, conn: sqlite3.Connection | None = None) -> str:
@@ -411,12 +471,23 @@ def _import_trade_republic_transactions(
     class_by_isin: dict[str, str] = {}
     realized_by_isin: dict[str, float] = defaultdict(float)
     dividends_by_isin: dict[str, float] = defaultdict(float)
+    all_time_dividends = 0.0
+    all_time_interest = 0.0
+    dividend_payouts_count = 0
 
     pending_out_cost_by_date: dict[str, list[tuple[str, float]]] = defaultdict(list)
 
     for r in sorted_rows:
         cat = (r.get("category") or "").strip().upper()
         typ = (r.get("type") or "").strip().upper()
+        amt_raw = _parse_num(r.get("amount"))
+        if cat == "CASH" and typ == "INTEREST_PAYMENT":
+            all_time_interest += max(0.0, amt_raw)
+            continue
+        if cat == "CASH" and typ in ("DIVIDEND", "EARNINGS"):
+            all_time_dividends += max(0.0, amt_raw)
+            dividend_payouts_count += 1
+
         isin = (r.get("symbol") or "").strip().upper()
         if not isin:
             continue
@@ -537,8 +608,25 @@ def _import_trade_republic_transactions(
         )
         imported_count += 1
 
+    conn.execute(
+        "INSERT OR REPLACE INTO portfolio_meta (key, value) VALUES ('all_time_dividends_eur', ?)",
+        (str(round(all_time_dividends, 2)),),
+    )
+    conn.execute(
+        "INSERT OR REPLACE INTO portfolio_meta (key, value) VALUES ('dividend_payouts_count', ?)",
+        (str(int(dividend_payouts_count)),),
+    )
+    conn.execute(
+        "INSERT OR REPLACE INTO portfolio_meta (key, value) VALUES ('all_time_interest_eur', ?)",
+        (str(round(all_time_interest, 2)),),
+    )
     conn.commit()
-    return {"format": "trade_republic_transactions", "positions_imported": imported_count}
+    return {
+        "format": "trade_republic_transactions",
+        "positions_imported": imported_count,
+        "all_time_dividends_eur": round(all_time_dividends, 2),
+        "dividend_payouts_count": dividend_payouts_count,
+    }
 
 
 def _import_holdings_snapshot(
@@ -815,6 +903,400 @@ def update_holding_plan_action(
         conn.close()
 
 
+def update_holding_plan_notes(
+    isin: str,
+    notes: str,
+    ticker: str = "",
+    db_path: Path | None = None,
+) -> dict[str, Any]:
+    clean_isin = isin.strip().upper()
+    if not clean_isin:
+        raise ValueError("ISIN is required.")
+    clean_notes = notes.strip()[:280]
+    conn = _get_conn(db_path)
+    try:
+        existing = conn.execute(
+            "SELECT action, ticker FROM holding_plans WHERE UPPER(isin) = ?",
+            (clean_isin,),
+        ).fetchone()
+        act = existing["action"] if existing and existing["action"] in ("HOLD", "SELL", "REBUY", "SELL_REBUY") else "HOLD"
+        tk = ticker.strip().upper() or (existing["ticker"] if existing else "")
+        conn.execute(
+            """
+            INSERT OR REPLACE INTO holding_plans (isin, ticker, action, notes, updated_at)
+            VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)
+            """,
+            (clean_isin, tk, act, clean_notes),
+        )
+        conn.commit()
+        return {"isin": clean_isin, "action": act, "notes": clean_notes}
+    finally:
+        conn.close()
+
+
+def list_wishlist_raw(db_path: Path | None = None) -> list[dict[str, Any]]:
+    conn = _get_conn(db_path)
+    try:
+        rows = conn.execute(
+            "SELECT * FROM wishlist ORDER BY CASE intent WHEN 'NEW' THEN 1 WHEN 'ADD' THEN 2 ELSE 3 END, target_budget_eur DESC, symbol ASC"
+        ).fetchall()
+        return [dict(r) for r in rows]
+    finally:
+        conn.close()
+
+
+def upsert_wishlist_item(
+    symbol: str,
+    name: str = "",
+    intent: str = "NEW",
+    theme: str = "",
+    target_budget_eur: float = 0.0,
+    zone1_low_eur: float = 0.0,
+    zone1_high_eur: float = 0.0,
+    limit1_eur: float = 0.0,
+    zone2_low_eur: float = 0.0,
+    zone2_high_eur: float = 0.0,
+    limit2_eur: float = 0.0,
+    stop_loss_eur: float = 0.0,
+    target_sell_eur: float = 0.0,
+    notes: str = "",
+    db_path: Path | None = None,
+) -> dict[str, Any]:
+    sym = resolve_symbol_alias(symbol)
+    if not sym:
+        raise ValueError("Ticker symbol is required.")
+    clean_intent: WishlistIntent = (
+        intent.strip().upper()  # type: ignore[assignment]
+        if intent.strip().upper() in ("NEW", "ADD", "SPEC")
+        else "NEW"
+    )
+    z1_lo = round(max(0.0, float(zone1_low_eur or 0.0)), 4)
+    z1_hi = round(max(0.0, float(zone1_high_eur or 0.0)), 4)
+    lim1 = round(max(0.0, float(limit1_eur or 0.0)), 4)
+    if lim1 > 0 and z1_lo == 0 and z1_hi == 0:
+        z1_lo = round(lim1 * 0.985, 4)
+        z1_hi = round(lim1 * 1.01, 4)
+    elif lim1 == 0 and z1_hi > 0:
+        lim1 = round((z1_lo + z1_hi) * 0.5 if z1_lo > 0 else z1_hi, 4)
+
+    z2_lo = round(max(0.0, float(zone2_low_eur or 0.0)), 4)
+    z2_hi = round(max(0.0, float(zone2_high_eur or 0.0)), 4)
+    lim2 = round(max(0.0, float(limit2_eur or 0.0)), 4)
+    if lim2 > 0 and z2_lo == 0 and z2_hi == 0:
+        z2_lo = round(lim2 * 0.985, 4)
+        z2_hi = round(lim2 * 1.01, 4)
+    elif lim2 == 0 and z2_hi > 0:
+        lim2 = round((z2_lo + z2_hi) * 0.5 if z2_lo > 0 else z2_hi, 4)
+
+    conn = _get_conn(db_path)
+    try:
+        existing = conn.execute("SELECT * FROM wishlist WHERE UPPER(symbol) = ?", (sym,)).fetchone()
+        final_name = name.strip() or (existing["name"] if existing and existing["name"] else get_display_symbol(sym))
+        conn.execute(
+            """
+            INSERT OR REPLACE INTO wishlist (
+                symbol, name, intent, theme, target_budget_eur,
+                zone1_low_eur, zone1_high_eur, limit1_eur,
+                zone2_low_eur, zone2_high_eur, limit2_eur,
+                stop_loss_eur, target_sell_eur, notes, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+            """,
+            (
+                sym,
+                final_name,
+                clean_intent,
+                theme.strip()[:80],
+                round(max(0.0, float(target_budget_eur or 0.0)), 2),
+                z1_lo,
+                z1_hi,
+                lim1,
+                z2_lo,
+                z2_hi,
+                lim2,
+                round(max(0.0, float(stop_loss_eur or 0.0)), 4),
+                round(max(0.0, float(target_sell_eur or 0.0)), 4),
+                notes.strip()[:280],
+            ),
+        )
+        conn.commit()
+        return {"symbol": sym, "intent": clean_intent, "name": final_name}
+    finally:
+        conn.close()
+
+
+def delete_wishlist_item(symbol: str, db_path: Path | None = None) -> bool:
+    sym = resolve_symbol_alias(symbol)
+    raw = symbol.strip().upper()
+    conn = _get_conn(db_path)
+    try:
+        cur = conn.execute("DELETE FROM wishlist WHERE UPPER(symbol) IN (?, ?)", (sym, raw))
+        conn.commit()
+        return cur.rowcount > 0
+    finally:
+        conn.close()
+
+
+def _enrich_wishlist_items(
+    raw_wish: list[dict[str, Any]],
+    quotes: dict[str, dict[str, Any]],
+    holdings_by_ticker: dict[str, HoldingSnapshot],
+) -> list[WishlistItem]:
+    items: list[WishlistItem] = []
+    for w in raw_wish:
+        sym = str(w["symbol"]).strip().upper()
+        q = quotes.get(sym) or {}
+        cur_p = float(q.get("price_eur", 0.0))
+        day_pct = float(q.get("day_change_pct", 0.0))
+
+        z1_lo = float(w.get("zone1_low_eur") or 0.0)
+        z1_hi = float(w.get("zone1_high_eur") or 0.0)
+        lim1 = float(w.get("limit1_eur") or 0.0)
+        z2_lo = float(w.get("zone2_low_eur") or 0.0)
+        z2_hi = float(w.get("zone2_high_eur") or 0.0)
+        lim2 = float(w.get("limit2_eur") or 0.0)
+        sl = float(w.get("stop_loss_eur") or 0.0)
+        tp = float(w.get("target_sell_eur") or 0.0)
+        budget = float(w.get("target_budget_eur") or 0.0)
+
+        ref_top = z1_hi if z1_hi > 0 else lim1
+        ref_lim = lim1 if lim1 > 0 else ref_top
+        dist_z1 = round(((ref_top / cur_p) - 1.0) * 100.0, 2) if (cur_p > 0 and ref_top > 0) else 0.0
+        dist_lim1 = round(((ref_lim / cur_p) - 1.0) * 100.0, 2) if (cur_p > 0 and ref_lim > 0) else 0.0
+
+        status: Literal["IN_ZONE", "NEAR", "WAIT"] = "WAIT"
+        if cur_p > 0 and ref_top > 0:
+            if cur_p <= ref_top * 1.003:
+                status = "IN_ZONE"
+            elif cur_p <= ref_top * 1.045:
+                status = "NEAR"
+
+        entry_for_calc = ref_lim if ref_lim > 0 else cur_p
+        est_sh = round(budget / entry_for_calc, 2) if (budget > 0 and entry_for_calc > 0) else 0.0
+        rr = 0.0
+        if entry_for_calc > 0 and sl > 0 and tp > entry_for_calc and sl < entry_for_calc:
+            rr = round((tp - entry_for_calc) / max(entry_for_calc - sl, 1e-4), 2)
+
+        owned = holdings_by_ticker.get(sym)
+        p_dec = 3 if (0 < cur_p < 10) else 2
+        items.append(
+            WishlistItem(
+                symbol=sym,
+                display_symbol=get_display_symbol(sym),
+                name=str(w.get("name") or get_display_symbol(sym)),
+                intent=w.get("intent") if w.get("intent") in ("NEW", "ADD", "SPEC") else "NEW",
+                theme=str(w.get("theme") or ""),
+                target_budget_eur=round(budget, 2),
+                current_price_eur=round(cur_p, p_dec),
+                day_change_pct=round(day_pct, 2),
+                zone1_low_eur=round(z1_lo, p_dec),
+                zone1_high_eur=round(z1_hi, p_dec),
+                limit1_eur=round(lim1, p_dec),
+                zone2_low_eur=round(z2_lo, p_dec),
+                zone2_high_eur=round(z2_hi, p_dec),
+                limit2_eur=round(lim2, p_dec),
+                stop_loss_eur=round(sl, p_dec),
+                target_sell_eur=round(tp, p_dec),
+                distance_to_z1_pct=dist_z1,
+                distance_to_limit1_pct=dist_lim1,
+                z1_status=status,
+                est_shares_z1=est_sh,
+                rr_est=rr,
+                owned_shares=owned.shares if owned else 0.0,
+                owned_value_eur=owned.market_value_eur if owned else 0.0,
+                owned_buy_in_eur=owned.buy_in_eur if owned else 0.0,
+                notes=str(w.get("notes") or ""),
+            )
+        )
+    status_order = {"IN_ZONE": 0, "NEAR": 1, "WAIT": 2}
+    intent_order = {"NEW": 0, "ADD": 1, "SPEC": 2}
+    items.sort(key=lambda x: (status_order.get(x.z1_status, 2), intent_order.get(x.intent, 0), -x.target_budget_eur))
+    return items
+
+
+def list_schedule_raw(db_path: Path | None = None) -> list[dict[str, Any]]:
+    conn = _get_conn(db_path)
+    try:
+        rows = conn.execute(
+            "SELECT * FROM execution_schedule ORDER BY exec_date ASC, sort_order ASC, id ASC"
+        ).fetchall()
+        return [dict(r) for r in rows]
+    finally:
+        conn.close()
+
+
+def upsert_schedule_item(
+    exec_date: str,
+    symbol: str,
+    order_type: str = "SELL",
+    time_window: str = "",
+    wave: str = "",
+    name: str = "",
+    shares: float = 0.0,
+    target_price_eur: float = 0.0,
+    stop_loss_eur: float = 0.0,
+    budget_eur: float = 0.0,
+    status: str = "PENDING",
+    notes: str = "",
+    sort_order: int = 0,
+    item_id: int | None = None,
+    db_path: Path | None = None,
+) -> dict[str, Any]:
+    sym = resolve_symbol_alias(symbol)
+    if not sym:
+        raise ValueError("Symbol is required.")
+    dt = exec_date.strip() or "2027-01-05"
+    otype: ScheduleOrderType = (
+        order_type.strip().upper()  # type: ignore[assignment]
+        if order_type.strip().upper() in ("SELL", "BUY", "LIMIT_SELL", "LIMIT_BUY", "SPARPLAN")
+        else "SELL"
+    )
+    st = status.strip().upper() if status.strip().upper() in ("PENDING", "ORDER_ACTIVE", "DONE") else "PENDING"
+    final_name = name.strip() or get_display_symbol(sym)
+
+    conn = _get_conn(db_path)
+    try:
+        if item_id is not None and int(item_id) > 0:
+            conn.execute(
+                """
+                UPDATE execution_schedule
+                SET exec_date=?, time_window=?, wave=?, order_type=?, symbol=?, name=?,
+                    shares=?, target_price_eur=?, stop_loss_eur=?, budget_eur=?, status=?, notes=?, sort_order=?, updated_at=CURRENT_TIMESTAMP
+                WHERE id=?
+                """,
+                (
+                    dt,
+                    time_window.strip()[:60],
+                    wave.strip()[:60],
+                    otype,
+                    sym,
+                    final_name,
+                    round(max(0.0, float(shares or 0.0)), 4),
+                    round(max(0.0, float(target_price_eur or 0.0)), 4),
+                    round(max(0.0, float(stop_loss_eur or 0.0)), 4),
+                    round(max(0.0, float(budget_eur or 0.0)), 2),
+                    st,
+                    notes.strip()[:300],
+                    int(sort_order or 0),
+                    int(item_id),
+                ),
+            )
+            new_id = int(item_id)
+        else:
+            cur = conn.execute(
+                """
+                INSERT INTO execution_schedule (
+                    exec_date, time_window, wave, order_type, symbol, name,
+                    shares, target_price_eur, stop_loss_eur, budget_eur, status, notes, sort_order
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    dt,
+                    time_window.strip()[:60],
+                    wave.strip()[:60],
+                    otype,
+                    sym,
+                    final_name,
+                    round(max(0.0, float(shares or 0.0)), 4),
+                    round(max(0.0, float(target_price_eur or 0.0)), 4),
+                    round(max(0.0, float(stop_loss_eur or 0.0)), 4),
+                    round(max(0.0, float(budget_eur or 0.0)), 2),
+                    st,
+                    notes.strip()[:300],
+                    int(sort_order or 0),
+                ),
+            )
+            new_id = int(cur.lastrowid or 0)
+        conn.commit()
+        return {"id": new_id, "symbol": sym, "exec_date": dt, "status": st}
+    finally:
+        conn.close()
+
+
+def patch_schedule_item(
+    item_id: int,
+    status: str | None = None,
+    notes: str | None = None,
+    target_price_eur: float | None = None,
+    exec_date: str | None = None,
+    db_path: Path | None = None,
+) -> dict[str, Any]:
+    conn = _get_conn(db_path)
+    try:
+        row = conn.execute("SELECT * FROM execution_schedule WHERE id = ?", (int(item_id),)).fetchone()
+        if not row:
+            raise ValueError(f"Schedule item {item_id} not found.")
+        st = (
+            status.strip().upper()
+            if (status and status.strip().upper() in ("PENDING", "ORDER_ACTIVE", "DONE"))
+            else row["status"]
+        )
+        nt = notes.strip()[:300] if notes is not None else row["notes"]
+        tp = round(max(0.0, float(target_price_eur)), 4) if target_price_eur is not None else row["target_price_eur"]
+        dt = exec_date.strip() if (exec_date and exec_date.strip()) else row["exec_date"]
+        conn.execute(
+            "UPDATE execution_schedule SET status=?, notes=?, target_price_eur=?, exec_date=?, updated_at=CURRENT_TIMESTAMP WHERE id=?",
+            (st, nt, tp, dt, int(item_id)),
+        )
+        conn.commit()
+        return {"id": int(item_id), "status": st, "notes": nt, "target_price_eur": tp, "exec_date": dt}
+    finally:
+        conn.close()
+
+
+def delete_schedule_item(item_id: int, db_path: Path | None = None) -> bool:
+    conn = _get_conn(db_path)
+    try:
+        cur = conn.execute("DELETE FROM execution_schedule WHERE id = ?", (int(item_id),))
+        conn.commit()
+        return cur.rowcount > 0
+    finally:
+        conn.close()
+
+
+def _enrich_schedule_items(
+    raw_sched: list[dict[str, Any]],
+    quotes: dict[str, dict[str, Any]],
+) -> list[ScheduleItem]:
+    out: list[ScheduleItem] = []
+    for r in raw_sched:
+        sym = str(r["symbol"]).strip().upper()
+        q = quotes.get(sym) or {}
+        cur_p = float(q.get("price_eur", 0.0))
+        tp = float(r.get("target_price_eur") or 0.0)
+        sh = float(r.get("shares") or 0.0)
+        bud = float(r.get("budget_eur") or 0.0)
+        sl = float(r.get("stop_loss_eur") or 0.0)
+
+        p_for_tot = tp if tp > 0 else cur_p
+        est_tot = round(sh * p_for_tot, 2) if (sh > 0 and p_for_tot > 0) else round(bud, 2)
+        dist = round(((tp / cur_p) - 1.0) * 100.0, 2) if (cur_p > 0 and tp > 0) else 0.0
+        p_dec = 3 if (0 < (cur_p or tp) < 10) else 2
+
+        out.append(
+            ScheduleItem(
+                id=int(r["id"]),
+                exec_date=str(r.get("exec_date") or ""),
+                time_window=str(r.get("time_window") or ""),
+                wave=str(r.get("wave") or ""),
+                order_type=r.get("order_type") if r.get("order_type") in ("SELL", "BUY", "LIMIT_SELL", "LIMIT_BUY", "SPARPLAN") else "SELL",
+                symbol=sym,
+                display_symbol=get_display_symbol(sym),
+                name=str(r.get("name") or get_display_symbol(sym)),
+                shares=round(sh, 4),
+                target_price_eur=round(tp, p_dec),
+                stop_loss_eur=round(sl, p_dec),
+                budget_eur=round(bud, 2),
+                current_price_eur=round(cur_p, p_dec),
+                distance_pct=dist,
+                est_total_eur=est_tot,
+                status=r.get("status") if r.get("status") in ("PENDING", "ORDER_ACTIVE", "DONE") else "PENDING",
+                notes=str(r.get("notes") or ""),
+                sort_order=int(r.get("sort_order") or 0),
+            )
+        )
+    return out
+
+
 def get_holding_for_symbol(symbol: str, db_path: Path | None = None) -> dict[str, Any] | None:
     clean = resolve_symbol_alias(symbol)
     raw = symbol.strip().upper()
@@ -910,10 +1392,25 @@ def build_portfolio_overview(
     tax loss-harvesting shield, and concentration diagnostics.
     """
     raw_list = list_holdings_raw(db_path)
+    raw_wish = list_wishlist_raw(db_path)
+    raw_sched = list_schedule_raw(db_path)
     cash_eur = get_cash_eur(db_path)
     plans_map = get_plans_map(db_path)
 
+    all_quote_syms = list(
+        {h["ticker"].strip().upper() for h in raw_list}
+        | {w["symbol"].strip().upper() for w in raw_wish}
+        | {s["symbol"].strip().upper() for s in raw_sched}
+    )
+    quotes = (
+        quote_map_override
+        if quote_map_override is not None
+        else (fetch_quotes_batch(all_quote_syms) if all_quote_syms else {})
+    )
+
     if not raw_list:
+        wish_only = _enrich_wishlist_items(raw_wish, quotes, {})
+        sched_only = _enrich_schedule_items(raw_sched, quotes)
         return {
             "count": 0,
             "cash_eur": cash_eur,
@@ -935,6 +1432,9 @@ def build_portfolio_overview(
             "near_or_triggered_steps_count": 0,
             "planned_sell_proceeds_eur": 0.0,
             "planned_buy_cost_eur": 0.0,
+            "wishlist_count": len(wish_only),
+            "wishlist_budget_eur": round(sum(x.target_budget_eur for x in wish_only), 2),
+            "schedule_count": len(sched_only),
             "best_day_mover": None,
             "worst_day_mover": None,
             "allocations": {
@@ -944,13 +1444,9 @@ def build_portfolio_overview(
                 "by_region": [],
             },
             "holdings": [],
+            "wishlist": [x.model_dump() for x in wish_only],
+            "schedule": [x.model_dump() for x in sched_only],
         }
-
-    quotes = (
-        quote_map_override
-        if quote_map_override is not None
-        else fetch_quotes_batch([h["ticker"] for h in raw_list])
-    )
 
     enriched: list[HoldingSnapshot] = []
     for h in raw_list:
@@ -1050,9 +1546,18 @@ def build_portfolio_overview(
     prev_tot_mkt = tot_mkt - day_pnl
     day_pnl_pct = round((day_pnl / prev_tot_mkt) * 100.0, 2) if prev_tot_mkt > 0 else 0.0
 
-    tot_div = round(sum(x.dividends_eur for x in enriched), 2)
+    open_div = round(sum(x.dividends_eur for x in enriched), 2)
+    meta_all_div = get_meta_float("all_time_dividends_eur", db_path)
+    tot_div = round(max(open_div, meta_all_div), 2)
+    closed_div = round(max(0.0, tot_div - open_div), 2)
+    div_payouts_cnt = int(get_meta_float("dividend_payouts_count", db_path))
+    tot_interest = get_meta_float("all_time_interest_eur", db_path)
     tot_realized = round(sum(x.realized_pnl_eur for x in enriched), 2)
     tot_return = round(tot_pnl + tot_div + tot_realized, 2)
+    top_div_payers = [
+        {"ticker": x.display_symbol or x.ticker, "name": x.name, "dividends_eur": x.dividends_eur}
+        for x in sorted([h for h in enriched if h.dividends_eur > 0], key=lambda h: h.dividends_eur, reverse=True)[:5]
+    ]
 
     loss_pot = round(sum(x.pnl_eur for x in enriched if x.pnl_eur < 0 and x.asset_type == "STOCK"), 2)
     tax_shield = round(abs(loss_pot) * 0.26375, 2)
@@ -1124,6 +1629,10 @@ def build_portfolio_overview(
                 "color": "#475569",
             }
 
+    holdings_by_ticker = {x.ticker.upper(): x for x in enriched}
+    enriched_wishlist = _enrich_wishlist_items(raw_wish, quotes, holdings_by_ticker)
+    enriched_schedule = _enrich_schedule_items(raw_sched, quotes)
+
     return {
         "count": len(enriched),
         "cash_eur": cash_eur,
@@ -1135,6 +1644,11 @@ def build_portfolio_overview(
         "day_pnl_eur": day_pnl,
         "day_pnl_pct": day_pnl_pct,
         "total_dividends_eur": tot_div,
+        "open_holdings_dividends_eur": open_div,
+        "closed_holdings_dividends_eur": closed_div,
+        "dividend_payouts_count": div_payouts_cnt,
+        "total_interest_eur": tot_interest,
+        "top_dividend_payers": top_div_payers,
         "total_realized_pnl_eur": tot_realized,
         "total_return_eur": tot_return,
         "loss_harvest_pot_eur": loss_pot,
@@ -1145,6 +1659,9 @@ def build_portfolio_overview(
         "near_or_triggered_steps_count": alert_steps_cnt,
         "planned_sell_proceeds_eur": planned_sell_eur,
         "planned_buy_cost_eur": planned_buy_eur,
+        "wishlist_count": len(enriched_wishlist),
+        "wishlist_budget_eur": round(sum(x.target_budget_eur for x in enriched_wishlist), 2),
+        "schedule_count": len(enriched_schedule),
         "best_day_mover": (
             {"ticker": best_day.display_symbol or best_day.ticker, "raw_ticker": best_day.ticker, "name": best_day.name, "day_change_eur": best_day.day_change_eur, "day_change_pct": best_day.day_change_pct}
             if best_day else None
@@ -1160,4 +1677,136 @@ def build_portfolio_overview(
             "by_region": [s.model_dump() for s in _build_slices(reg_buckets, alloc_denom)],
         },
         "holdings": [x.model_dump() for x in enriched],
+        "wishlist": [x.model_dump() for x in enriched_wishlist],
+        "schedule": [x.model_dump() for x in enriched_schedule],
+    }
+
+
+def build_portfolio_news_and_briefing(
+    scope: str = "top",
+    lang: str = "both",
+    limit_tickers: int = 15,
+    per_ticker: int = 3,
+    symbol_filter: str = "",
+    db_path: Path | None = None,
+) -> dict[str, Any]:
+    """
+    Aggregate live multi-source News & Earnings for the local Depot/Wishlist AND generate
+    a structured Executive Markdown Briefing ready for MCP AI agents and the Web News Tab.
+    """
+    from rradar.providers.news_earnings import fetch_portfolio_news_feed
+
+    ov = build_portfolio_overview(db_path=db_path)
+    holdings = ov.get("holdings") or []
+    wishlist = ov.get("wishlist") or []
+    schedule = ov.get("schedule") or []
+
+    clean_sym_flt = resolve_symbol_alias(symbol_filter) if symbol_filter.strip() else ""
+    sc = scope.lower().strip()
+
+    targets: list[dict[str, Any]] = []
+    if clean_sym_flt:
+        match_h = next((h for h in holdings if h["ticker"].upper() == clean_sym_flt.upper()), None)
+        match_w = next((w for w in wishlist if w["symbol"].upper() == clean_sym_flt.upper()), None)
+        if match_h:
+            targets = [{**match_h, "symbol": match_h["ticker"]}]
+        elif match_w:
+            targets = [match_w]
+        else:
+            targets = [{"symbol": clean_sym_flt, "name": get_display_symbol(clean_sym_flt)}]
+    elif sc == "wishlist":
+        targets = wishlist[: max(1, min(limit_tickers, 25))]
+    elif sc == "planned":
+        planned_h = [
+            {**h, "symbol": h["ticker"]}
+            for h in holdings
+            if h.get("plan_action") != "HOLD" or len(h.get("plan_steps") or []) > 0
+        ]
+        targets = (planned_h or [{**h, "symbol": h["ticker"]} for h in holdings])[: max(1, min(limit_tickers, 25))]
+    elif sc == "all":
+        targets = [{**h, "symbol": h["ticker"]} for h in holdings[:25]]
+    else:
+        targets = [{**h, "symbol": h["ticker"]} for h in holdings[: max(1, min(limit_tickers, 20))]]
+
+    feed = fetch_portfolio_news_feed(targets=targets, lang=lang, per_ticker=per_ticker)
+
+    # Build crisp Executive Markdown Report for MCP Agents & UI
+    lines: list[str] = [
+        f"# Depot- & News-Briefing ({ov['count']} Positionen)",
+        "",
+        "## 1. Vermögens- & Dividenden-Status",
+        f"- **Gesamtvermögen:** `{ov['total_wealth_eur']:,.2f} €` (Wertpapiere: `{ov['total_market_value_eur']:,.2f} €` · Cash: `{ov['cash_eur']:,.2f} €`)",
+        f"- **Veränderung Gesamt (FIFO):** `{ov['total_pnl_eur']:+,.2f} €` (`{ov['total_pnl_pct']:+.2f} %`) · **Heute:** `{ov['day_pnl_eur']:+,.2f} €` (`{ov['day_pnl_pct']:+.2f} %`)",
+        f"- **Erhaltene Dividenden (Gesamt):** **`{ov['total_dividends_eur']:,.2f} €`** (davon aktuelle Positionen: `{ov.get('open_holdings_dividends_eur', 0.0):,.2f} €` · Alt-Positionen: `{ov.get('closed_holdings_dividends_eur', 0.0):,.2f} €`)",
+        f"- **Aktien-Verlusttopf-Potenzial:** `{ov['loss_harvest_pot_eur']:,.2f} €` (Steuer-Schild: `~{ov['tax_shield_est_eur']:,.2f} €`)",
+        "",
+    ]
+
+    near_steps = [
+        f"- **{h['name']} ({h['display_symbol'] or h['ticker']})** [{h['plan_action']}]: "
+        + ", ".join(
+            f"`{st['side']} {st['shares']}× @ {st['target_price_eur']:.2f} € ({st['distance_pct']:+.1f} %)`"
+            for st in (h.get("plan_steps") or [])
+            if st.get("triggered") or st.get("near_trigger")
+        )
+        + (f" — *{h['plan_notes']}*" if h.get("plan_notes") else "")
+        for h in holdings
+        if any(st.get("triggered") or st.get("near_trigger") for st in (h.get("plan_steps") or []))
+    ]
+    if near_steps:
+        lines.append("## 2. Akute Zielzonen & Trigger im Depot (≤ 3,5 % Abstand)")
+        lines.extend(near_steps[:12])
+        lines.append("")
+
+    active_wish = [
+        f"- **{w['name']} ({w['display_symbol'] or w['symbol']})** [{w['intent']}]: Kurs `{w['current_price_eur']:.2f} €` vs. Kaufzone 1 `{w['zone1_low_eur']:.2f}–{w['zone1_high_eur']:.2f} €` (`{w['z1_status']}`)"
+        for w in wishlist
+        if w.get("z1_status") in ("IN_ZONE", "NEAR")
+    ]
+    if active_wish:
+        lines.append("## 3. Kauf-Wishlist Treffer (Jetzt in / nahe Kaufzone)")
+        lines.extend(active_wish[:10])
+        lines.append("")
+
+    open_sched = [s for s in schedule if s.get("status") != "DONE"][:10]
+    if open_sched:
+        lines.append("## 4. Nächste geplante Orders im Zeitplan")
+        for s in open_sched:
+            lines.append(
+                f"- **`{s['exec_date']}` {s.get('time_window', '')}** [{s.get('wave', '')}] **{s['order_type']} {s['name']}**: `{s['shares']}× @ {s['target_price_eur']:.2f} €` — {s.get('notes', '')}"
+            )
+        lines.append("")
+
+    if feed["upcoming_earnings"]:
+        lines.append("## 5. Anstehende Quartalszahlen (Earnings Radar)")
+        for e in feed["upcoming_earnings"][:8]:
+            lines.append(
+                f"- **{e['name']} ({e['display_symbol']})**: `{e['earnings_date']}` (in **{e['days_to_earnings']} Tagen** · Depotgewicht `{e['weight_pct']:.1f} %`)"
+            )
+        lines.append("")
+
+    lines.append(f"## 6. Aktuelle Schlagzeilen ({feed['articles_count']} News aus {', '.join(feed['sources_used'])})")
+    for art in feed["articles"][:20]:
+        lines.append(
+            f"- **[{art['display_symbol']}]** [{art['tag']}] {art['title']} *(Quelle: {art['publisher']} · {art['published_at']})*"
+        )
+
+    return {
+        "portfolio_summary": {
+            "count": ov["count"],
+            "total_wealth_eur": ov["total_wealth_eur"],
+            "total_market_value_eur": ov["total_market_value_eur"],
+            "cash_eur": ov["cash_eur"],
+            "total_pnl_eur": ov["total_pnl_eur"],
+            "total_pnl_pct": ov["total_pnl_pct"],
+            "day_pnl_eur": ov["day_pnl_eur"],
+            "day_pnl_pct": ov["day_pnl_pct"],
+            "total_dividends_eur": ov["total_dividends_eur"],
+            "open_holdings_dividends_eur": ov.get("open_holdings_dividends_eur", 0.0),
+            "closed_holdings_dividends_eur": ov.get("closed_holdings_dividends_eur", 0.0),
+            "loss_harvest_pot_eur": ov["loss_harvest_pot_eur"],
+            "near_or_triggered_steps_count": ov["near_or_triggered_steps_count"],
+        },
+        "news_feed": feed,
+        "markdown_report": "\n".join(lines),
     }
