@@ -397,6 +397,7 @@ const state = {
   newsTag: "ALL",
   newsSymbolFilter: "",
   newsSearch: "",
+  returnView: null,
   orModels: [],
   mcpInfo: null,
   orEnvEnabled: false,
@@ -553,9 +554,34 @@ function switchView(viewName) {
   }
 }
 
+function updateBackButtonLabel() {
+  const btn = document.getElementById("btnBackFromChart");
+  if (!btn) return;
+  if (!state.returnView || state.view !== "radar") {
+    btn.classList.add("hidden");
+    return;
+  }
+  const mapDe = { depot: "← Depotübersicht", plan: "← Order- & Zeitplan", news: "← Depot-News" };
+  const mapEn = { depot: "← Portfolio", plan: "← Order Plan", news: "← Depot News" };
+  const lbl = (state.lang === "de" ? mapDe : mapEn)[state.returnView];
+  if (!lbl) {
+    btn.classList.add("hidden");
+    return;
+  }
+  btn.textContent = lbl;
+  btn.classList.remove("hidden");
+}
+
 function openSymbolInChartRadar(symbol) {
   if (!symbol || symbol === "FTCHQ") return;
+  if (state.view && state.view !== "radar") {
+    state.returnView = state.view;
+  }
   switchView("radar");
+  updateBackButtonLabel();
+  const symEl = document.getElementById("activeSymbol");
+  if (symEl) symEl.textContent = `${symbol} …`;
+  window.scrollTo({ top: 0, behavior: "smooth" });
   loadTicker(symbol);
 }
 
@@ -754,10 +780,10 @@ function renderDepotKpis() {
   const cashPct = pf.total_wealth_eur > 0 ? ((pf.cash_eur / pf.total_wealth_eur) * 100).toFixed(1) : "0.0";
 
   const bestTxt = pf.best_day_mover
-    ? `▲ ${pf.best_day_mover.ticker} (${fmtEur(pf.best_day_mover.day_change_eur, true)})`
+    ? `<span class="sec-chart-link" data-open-chart="${escapeXml(pf.best_day_mover.raw_ticker || pf.best_day_mover.ticker)}">▲ ${escapeXml(pf.best_day_mover.ticker)} (${fmtEur(pf.best_day_mover.day_change_eur, true)})</span>`
     : "--";
   const worstTxt = pf.worst_day_mover
-    ? `▼ ${pf.worst_day_mover.ticker} (${fmtEur(pf.worst_day_mover.day_change_eur, true)})`
+    ? `<span class="sec-chart-link" data-open-chart="${escapeXml(pf.worst_day_mover.raw_ticker || pf.worst_day_mover.ticker)}">▼ ${escapeXml(pf.worst_day_mover.ticker)} (${fmtEur(pf.worst_day_mover.day_change_eur, true)})</span>`
     : "--";
 
   const openDiv = pf.open_holdings_dividends_eur ?? pf.total_dividends_eur ?? 0;
@@ -1405,10 +1431,14 @@ function renderDepotFullTable() {
           <td>
             <div class="sec-cell-main">
               <span class="type-pill ${h.asset_type}">${h.asset_type}</span>
-              <span>${h.name}</span>
+              ${h.ticker && h.ticker !== "FTCHQ"
+                ? `<span class="sec-chart-link" data-open-chart="${escapeXml(h.ticker)}" title="Chart &amp; CRV Radar öffnen">${escapeXml(h.name)} <span class="chart-jump-ico">↗</span></span>`
+                : `<span>${escapeXml(h.name)}</span>`}
             </div>
             <div class="sec-cell-sub">
-              <strong>${h.display_symbol || h.ticker}</strong>${h.display_symbol && h.display_symbol !== h.ticker ? ` <span class="muted">(${h.ticker})</span>` : ""} · ${h.isin} · ${bi(h.sector)} · ${bi(h.region)}
+              ${h.ticker && h.ticker !== "FTCHQ"
+                ? `<strong class="sec-chart-link" data-open-chart="${escapeXml(h.ticker)}">${escapeXml(h.display_symbol || h.ticker)}</strong>`
+                : `<strong>${escapeXml(h.display_symbol || h.ticker)}</strong>`}${h.display_symbol && h.display_symbol !== h.ticker ? ` <span class="muted">(${escapeXml(h.ticker)})</span>` : ""} · ${h.isin} · ${bi(h.sector)} · ${bi(h.region)}
             </div>
           </td>
           <td class="num">${h.shares}</td>
@@ -1791,10 +1821,10 @@ function renderWishlistTable() {
           <td>
             <div class="sec-cell-main">
               <span class="intent-pill intent-${w.intent}">${intentLabel(w.intent)}</span>
-              <span>${escapeXml(w.name)}</span>
+              <span class="sec-chart-link" data-open-chart="${escapeXml(w.symbol)}" title="Chart &amp; CRV Radar öffnen">${escapeXml(w.name)} <span class="chart-jump-ico">↗</span></span>
             </div>
             <div class="sec-cell-sub">
-              <strong>${escapeXml(w.display_symbol || w.symbol)}</strong>${w.display_symbol && w.display_symbol !== w.symbol ? ` <span class="muted">(${escapeXml(w.symbol)})</span>` : ""}
+              <strong class="sec-chart-link" data-open-chart="${escapeXml(w.symbol)}">${escapeXml(w.display_symbol || w.symbol)}</strong>${w.display_symbol && w.display_symbol !== w.symbol ? ` <span class="muted">(${escapeXml(w.symbol)})</span>` : ""}
               ${w.theme ? ` · <span>${escapeXml(w.theme)}</span>` : ""} · ${ownedTxt}
             </div>
           </td>
@@ -2057,8 +2087,10 @@ function renderScheduleWorkspace() {
         <td><span class="wave-badge ${wt.cls}">${escapeXml(s.wave || "--")}</span></td>
         <td><span class="otype-badge otype-${s.order_type}">${otypeLabel(s.order_type)}</span></td>
         <td>
-          <div class="sec-cell-main">${escapeXml(s.name)}</div>
-          <div class="sec-cell-sub"><strong>${escapeXml(s.display_symbol || s.symbol)}</strong>${s.stop_loss_eur > 0 ? ` · <span class="text-danger">SL: ${fmtEur(s.stop_loss_eur)}</span>` : ""}</div>
+          <div class="sec-cell-main">
+            <span class="sec-chart-link" data-open-chart="${escapeXml(s.symbol)}" title="Chart &amp; CRV Radar öffnen">${escapeXml(s.name)} <span class="chart-jump-ico">↗</span></span>
+          </div>
+          <div class="sec-cell-sub"><strong class="sec-chart-link" data-open-chart="${escapeXml(s.symbol)}">${escapeXml(s.display_symbol || s.symbol)}</strong>${s.stop_loss_eur > 0 ? ` · <span class="text-danger">SL: ${fmtEur(s.stop_loss_eur)}</span>` : ""}</div>
         </td>
         <td class="num">
           <div>${qtyPriceTxt}</div>
@@ -2191,7 +2223,7 @@ function renderDepotNewsWorkspace() {
     } else {
       const chips = earns.slice(0, 7).map((e) => {
         const urgent = e.days_to_earnings <= 7 ? `style="border:1px solid var(--red);"` : "";
-        return `<span class="metric-chip" ${urgent}>📅 <strong>${escapeXml(e.display_symbol)}</strong>: ${e.earnings_date} (<strong>in ${e.days_to_earnings}d</strong>)</span>`;
+        return `<span class="metric-chip sec-chart-link" data-open-chart="${escapeXml(e.symbol)}" ${urgent}>📅 <strong>${escapeXml(e.display_symbol)}</strong>: ${e.earnings_date} (<strong>in ${e.days_to_earnings}d</strong>)</span>`;
       }).join("");
       strip.innerHTML = `<div style="display:flex;gap:7px;flex-wrap:wrap;align-items:center;"><strong>Earnings-Radar:</strong> ${chips} ${srcTxt}</div>`;
     }
@@ -2219,7 +2251,7 @@ function renderDepotNewsWorkspace() {
           <div>
             <div class="dnews-top">
               <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                <strong style="font-size:12px;color:var(--text-strong);">${escapeXml(a.display_symbol)}</strong>
+                <strong class="sec-chart-link" data-open-chart="${escapeXml(a.symbol)}" style="font-size:12px;color:var(--text-strong);" title="Chart &amp; CRV Radar öffnen">${escapeXml(a.display_symbol)} <span class="chart-jump-ico">↗</span></strong>
                 <span class="${dayCls}" style="font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:600;">${fmtPct(a.day_change_pct)}</span>
                 ${a.weight_pct > 0 ? `<span class="muted" style="font-size:11px;">(${a.weight_pct.toFixed(1)}% Depot)</span>` : ""}
                 ${wt ? `<span class="wave-badge ${wt.cls}">${escapeXml(wt.label)}</span>` : ""}
@@ -3154,7 +3186,32 @@ async function loadTicker(symbol) {
   });
   const res = await fetch(`/api/ticker/${encodeURIComponent(symbol)}?${params}`);
   if (!res.ok) return;
-  renderTickerDetails(await res.json(), true);
+  const a = await res.json();
+  state.selectedSymbol = a.symbol;
+  if (!state.scanRows.some((r) => r.symbol.toUpperCase() === a.symbol.toUpperCase())) {
+    const bz1 = a.buy_zones && a.buy_zones[0];
+    state.scanRows.unshift({
+      symbol: a.symbol,
+      display_symbol: a.display_symbol || a.symbol,
+      name: a.name,
+      currency: a.currency,
+      last_price: a.last_price,
+      change_pct: a.change_pct,
+      drawdown_52w_pct: a.drawdown_52w_pct,
+      rsi14: a.rsi14,
+      score: a.ticket.score,
+      entry: a.ticket.entry,
+      rr_ratio: a.ticket.rr_ratio,
+      best_zone_low: bz1 ? bz1.zone_low : null,
+      best_zone_high: bz1 ? bz1.zone_high : null,
+      best_zone_rr: bz1 ? bz1.rr_ratio : a.ticket.rr_ratio,
+      best_zone_status: bz1 ? bz1.status : null,
+      best_zone_distance_pct: bz1 ? bz1.distance_pct : null,
+      best_zone_score: bz1 ? bz1.quality_score : a.ticket.score,
+    });
+  }
+  renderScanList();
+  renderTickerDetails(a, true);
 }
 
 function renderAiResult(ai) {
@@ -3400,7 +3457,24 @@ async function bootstrap() {
 
   // View Switcher Events
   document.querySelectorAll(".view-btn").forEach((btn) => {
-    btn.addEventListener("click", () => switchView(btn.dataset.view));
+    btn.addEventListener("click", () => {
+      if (btn.dataset.view === "radar") state.returnView = null;
+      switchView(btn.dataset.view);
+      updateBackButtonLabel();
+    });
+  });
+  document.getElementById("btnBackFromChart")?.addEventListener("click", () => {
+    const target = state.returnView || "depot";
+    state.returnView = null;
+    switchView(target);
+    updateBackButtonLabel();
+  });
+  // Global delegated click handler: clicking any stock name or ticker in Depot, Wishlist, Order Plan, KPIs, or News opens Chart & CRV Radar
+  document.addEventListener("click", (e) => {
+    const linkEl = e.target.closest("[data-open-chart]");
+    if (!linkEl) return;
+    e.preventDefault();
+    openSymbolInChartRadar(linkEl.getAttribute("data-open-chart"));
   });
   document.getElementById("btnOpenFullDepot").addEventListener("click", () => switchView("depot"));
 
