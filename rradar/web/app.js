@@ -181,6 +181,10 @@ const I18N = {
     nscopeWishlist: "Buy-Wishlist",
     nscopeAll: "All (Top 25)",
     btnShowMcpReport: "📋 View MCP Agent Report",
+    navAgent: "Radar-Agent",
+    agentHeroTitle: "🤖 Radar-Agent — Zone Guardian & Opportunity Scanner",
+    agentHeroSub: "Monitors your Depot & Wishlist target zones (solves TR's 100% cash-block!) and discovers fresh High-CRV market setups",
+    btnStartAgent: "Start Agent Scan",
   },
   de: {
     navRadar: "Chart & CRV Radar",
@@ -362,6 +366,10 @@ const I18N = {
     nscopeWishlist: "Kauf-Wishlist",
     nscopeAll: "Alle (Top 25)",
     btnShowMcpReport: "📋 MCP-Agenten-Bericht anzeigen",
+    navAgent: "Radar-Agent",
+    agentHeroTitle: "🤖 Radar-Agent — Zielzonen-Wächter & Chancen-Scanner",
+    agentHeroSub: "Überwacht alle Depot- & Wishlist-Marken (löst das TR-Cash-Block-Problem!) und entdeckt neue High-CRV-Chancen am Markt",
+    btnStartAgent: "Agent jetzt starten",
   },
 };
 
@@ -398,6 +406,12 @@ const state = {
   newsSymbolFilter: "",
   newsSearch: "",
   returnView: null,
+  agentData: null,
+  agentUniverse: "all_leaders",
+  agentThresholdPct: 4.5,
+  agentAutoMinutes: parseInt(localStorage.getItem("rradar_agent_auto_min") || "0", 10),
+  agentTimerId: null,
+  notifiedAlertKeys: new Set(),
   orModels: [],
   mcpInfo: null,
   orEnvEnabled: false,
@@ -513,10 +527,10 @@ function extractWaveTag(text) {
 }
 
 /* ============================================================================
-   WORKSPACE SWITCHER: RADAR <-> DEPOT <-> ORDER PLAN <-> DEPOT NEWS
+   WORKSPACE SWITCHER: RADAR <-> DEPOT <-> ORDER PLAN <-> DEPOT NEWS <-> AGENT
    ============================================================================ */
 function switchView(viewName) {
-  const allowed = new Set(["radar", "depot", "plan", "news"]);
+  const allowed = new Set(["radar", "depot", "plan", "news", "agent"]);
   state.view = allowed.has(viewName) ? viewName : "radar";
   localStorage.setItem("rradar_view", state.view);
 
@@ -528,8 +542,9 @@ function switchView(viewName) {
   const depotEl = document.getElementById("depotWorkspace");
   const planEl = document.getElementById("planWorkspace");
   const newsEl = document.getElementById("newsWorkspace");
+  const agentEl = document.getElementById("agentWorkspace");
 
-  [radarEl, depotEl, planEl, newsEl].forEach((el) => el && el.classList.add("hidden"));
+  [radarEl, depotEl, planEl, newsEl, agentEl].forEach((el) => el && el.classList.add("hidden"));
 
   if (state.view === "depot") {
     depotEl.classList.remove("hidden");
@@ -544,6 +559,13 @@ function switchView(viewName) {
       loadDepotNews();
     } else {
       renderDepotNewsWorkspace();
+    }
+  } else if (state.view === "agent") {
+    agentEl.classList.remove("hidden");
+    if (!state.agentData) {
+      runRadarAgent(false);
+    } else {
+      renderRadarAgentWorkspace();
     }
   } else {
     radarEl.classList.remove("hidden");
@@ -561,8 +583,8 @@ function updateBackButtonLabel() {
     btn.classList.add("hidden");
     return;
   }
-  const mapDe = { depot: "← Depotübersicht", plan: "← Order- & Zeitplan", news: "← Depot-News" };
-  const mapEn = { depot: "← Portfolio", plan: "← Order Plan", news: "← Depot News" };
+  const mapDe = { depot: "← Depotübersicht", plan: "← Order- & Zeitplan", news: "← Depot-News", agent: "← Radar-Agent" };
+  const mapEn = { depot: "← Portfolio", plan: "← Order Plan", news: "← Depot News", agent: "← Radar-Agent" };
   const lbl = (state.lang === "de" ? mapDe : mapEn)[state.returnView];
   if (!lbl) {
     btn.classList.add("hidden");
@@ -688,6 +710,23 @@ async function loadPortfolio() {
   if (navPlanEl) navPlanEl.textContent = String(openPlanCnt);
   const wlJumpEl = document.getElementById("wishlistJumpCount");
   if (wlJumpEl) wlJumpEl.textContent = String((pf.wishlist || []).length);
+
+  // Live Alert Counter Badge on Radar-Agent Nav Tab (unplaced steps/wishlist within 3.5%)
+  const navAgentBadge = document.getElementById("navAgentCount");
+  if (navAgentBadge) {
+    let hotCnt = 0;
+    (pf.holdings || []).forEach((h) => {
+      (h.plan_steps || []).forEach((st) => {
+        if (!st.order_placed && (st.triggered || st.near_trigger)) hotCnt += 1;
+      });
+    });
+    (pf.wishlist || []).forEach((w) => {
+      if (w.z1_status === "IN_ZONE" || w.z1_status === "NEAR") hotCnt += 1;
+    });
+    navAgentBadge.textContent = String(hotCnt);
+    navAgentBadge.classList.toggle("hidden", hotCnt <= 0);
+  }
+
   document.getElementById("edCashEur").value = pf.cash_eur || 0;
   populatePresetDropdown();
   renderPortfolioQuickTable();
@@ -2277,6 +2316,329 @@ function renderDepotNewsWorkspace() {
 }
 
 /* ============================================================================
+   VIEW 5: AUTONOMOUS / ON-DEMAND RADAR-AGENT (ZONE GUARDIAN & CHANCE SCANNER)
+   ============================================================================ */
+function updateNotifyButtonLabel() {
+  const lbl = document.getElementById("lblNotifyBtn");
+  if (!lbl || typeof Notification === "undefined") return;
+  if (Notification.permission === "granted") {
+    lbl.textContent = state.lang === "de" ? "Desktop-Alarm aktiv ✓" : "Alerts ON ✓";
+  } else if (Notification.permission === "denied") {
+    lbl.textContent = state.lang === "de" ? "Alarm blockiert" : "Alerts Blocked";
+  } else {
+    lbl.textContent = state.lang === "de" ? "Desktop-Alarm" : "Desktop Alerts";
+  }
+}
+
+function maybeSendDesktopNotifications(alerts) {
+  if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
+  const freshHot = (alerts || []).filter((a) => !a.order_placed && a.urgency === "ACTION_NOW");
+  freshHot.slice(0, 3).forEach((a) => {
+    const key = `${a.symbol}:${a.side}:${a.target_price_eur}`;
+    if (state.notifiedAlertKeys.has(key)) return;
+    state.notifiedAlertKeys.add(key);
+    try {
+      const n = new Notification(`🎯 rradar Zielzone: ${a.display_symbol} (${a.side})`, {
+        body: `Kurs ${a.current_price_eur.toFixed(2)} € @ Ziel ${a.target_price_eur.toFixed(2)} € (${fmtPct(a.distance_pct)}) — ${a.tr_instruction}`,
+      });
+      n.onclick = () => {
+        window.focus();
+        openSymbolInChartRadar(a.symbol);
+      };
+    } catch (_) {}
+  });
+}
+
+function setupAgentAutoTimer(minutes) {
+  if (state.agentTimerId) {
+    clearInterval(state.agentTimerId);
+    state.agentTimerId = null;
+  }
+  state.agentAutoMinutes = Number(minutes) || 0;
+  localStorage.setItem("rradar_agent_auto_min", String(state.agentAutoMinutes));
+  if (state.agentAutoMinutes > 0) {
+    state.agentTimerId = setInterval(() => {
+      runRadarAgent(true);
+    }, state.agentAutoMinutes * 60 * 1000);
+  }
+}
+
+async function runRadarAgent(isBackground = false) {
+  const btn = document.getElementById("btnRunAgentNow");
+  const alertsWrap = document.getElementById("agentAlertsList");
+  const oppsWrap = document.getElementById("agentOppsList");
+  if (btn && !isBackground) btn.disabled = true;
+  if (!isBackground && alertsWrap && !state.agentData) {
+    alertsWrap.innerHTML = `<div class="empty-state">Prüfe alle Depot-Marken &amp; Wishlist-Zielzonen...</div>`;
+    if (oppsWrap) oppsWrap.innerHTML = `<div class="empty-state">Scanne externe Qualitäts-Leader nach High-CRV-Kaufzonen...</div>`;
+  }
+  try {
+    const params = new URLSearchParams({
+      universe: state.agentUniverse,
+      strategy: state.strategy === "longterm" ? "longterm" : "position",
+      alert_threshold_pct: String(state.agentThresholdPct),
+      min_rr: String(state.minRR),
+    });
+    const res = await fetch(`/api/agent/run?${params}`);
+    if (!res.ok) return;
+    const data = await res.json();
+    state.agentData = data;
+
+    // Update top nav red alert counter
+    const navBadge = document.getElementById("navAgentCount");
+    const unplacedAlerts = (data.counts?.action_now || 0) + (data.counts?.approaching || 0);
+    if (navBadge) {
+      navBadge.textContent = String(unplacedAlerts);
+      navBadge.classList.toggle("hidden", unplacedAlerts <= 0);
+    }
+
+    maybeSendDesktopNotifications(data.alerts || []);
+    if (state.view === "agent") {
+      renderRadarAgentWorkspace();
+    }
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function runRadarAgentAi() {
+  const btn = document.getElementById("btnRunAgentAi");
+  const out = document.getElementById("agentCommentaryOut");
+  if (!state.agentData) {
+    await runRadarAgent(false);
+  }
+  if (!state.agentData) return;
+  if (btn) btn.disabled = true;
+  if (out) out.textContent = `Generiere taktischen KI-Bericht (${state.orModel})...`;
+  try {
+    const headers = { "Content-Type": "application/json" };
+    if (state.orKey) headers["X-OpenRouter-Key"] = state.orKey;
+    const res = await fetch("/api/agent/ai", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        agent_data: state.agentData,
+        model: state.orModel,
+        lang: state.lang,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      if (out) out.textContent = `Fehler: ${data.detail || "AI request failed"}`;
+      return;
+    }
+    const titleEl = document.getElementById("agentBriefingTitle");
+    if (titleEl) titleEl.textContent = `🧠 KI-Taktik (${data.provider} · ${data.model})`;
+    if (out) {
+      out.classList.remove("muted");
+      out.textContent = data.commentary || "";
+    }
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+function renderRadarAgentWorkspace() {
+  const data = state.agentData;
+  const kpiGrid = document.getElementById("agentKpiGrid");
+  const alertsWrap = document.getElementById("agentAlertsList");
+  const oppsWrap = document.getElementById("agentOppsList");
+  const commOut = document.getElementById("agentCommentaryOut");
+  const scanTimeEl = document.getElementById("agentLastScanTime");
+  updateNotifyButtonLabel();
+  if (!data || !alertsWrap || !oppsWrap) return;
+  const de = state.lang === "de";
+
+  if (scanTimeEl) {
+    scanTimeEl.textContent = `Letzter Scan: ${data.scanned_at}${state.agentAutoMinutes > 0 ? ` · Auto-Wächter alle ${state.agentAutoMinutes} Min. aktiv` : ""}`;
+  }
+  if (commOut) {
+    commOut.classList.remove("muted");
+    commOut.textContent = data.briefing_markdown || "";
+  }
+
+  const co = data.cash_overview || {};
+  const cnt = data.counts || {};
+  if (kpiGrid) {
+    kpiGrid.innerHTML = `
+      <div class="kpi-card">
+        <div class="kpi-label"><span>🔴 JETZT HANDELN</span> <span>TR ORDER</span></div>
+        <div class="kpi-val" style="color:var(--accent);">${cnt.action_now || 0}</div>
+        <div class="kpi-sub">Zielzone erreicht (≤ 1,5 % Abstand)</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label"><span>🟠 VORWARNUNGEN</span> <span>≤ ${state.agentThresholdPct}%</span></div>
+        <div class="kpi-val" style="color:var(--amber);">${cnt.approaching || 0}</div>
+        <div class="kpi-sub">Laufen auf Kauf-/Verkaufszone zu</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label"><span>VERFÜGBARES FREIES CASH</span> <span>UNBLOCKED</span></div>
+        <div class="kpi-val text-success">${fmtEur(co.free_unblocked_cash_eur || 0)}</div>
+        <div class="kpi-sub">Gesamt-Cash: ${fmtEur(co.total_cash_eur || 0)}</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label"><span>IN TR GEBLOCKTES CASH</span> <span>LIMIT-BUYS</span></div>
+        <div class="kpi-val">${fmtEur(co.blocked_in_tr_orders_eur || 0)}</div>
+        <div class="kpi-sub">Durch aktive Kauf-Orders reserviert</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label"><span>BEDARF AKUTE KAUFZONEN</span> <span>HEUTE</span></div>
+        <div class="kpi-val">${fmtEur(co.needed_for_acute_buys_eur || 0)}</div>
+        <div class="kpi-sub">Nur akute Käufe in TR scharfschalten!</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label"><span>🔭 NEUE MARKT-CHANCEN</span> <span>HIGH CRV</span></div>
+        <div class="kpi-val text-success">${cnt.new_opportunities || 0}</div>
+        <div class="kpi-sub">Externe Leader in / nahe Kaufzone 1</div>
+      </div>
+    `;
+  }
+
+  // 1. Render Alerts List
+  const alerts = data.alerts || [];
+  if (!alerts.length) {
+    alertsWrap.innerHTML = `<div class="empty-state">Aktuell keine Position innerhalb von ±${state.agentThresholdPct} % an einer Zielzone — dein Cash bleibt unverblockt verzinst!</div>`;
+  } else {
+    alertsWrap.innerHTML = alerts
+      .map((a, idx) => {
+        const cardCls = a.order_placed ? "urg-PLACED" : `urg-${a.urgency}`;
+        const sideCls = a.side === "SELL" ? "otype-SELL" : "otype-BUY";
+        const urgBadge = a.order_placed
+          ? `<span class="zstat-pill zstat-WAIT">📌 IN TR AKTIV ✓</span>`
+          : (a.urgency === "ACTION_NOW"
+              ? `<span class="zstat-pill zstat-IN_ZONE">🔴 JETZT IN TR EINSTELLEN</span>`
+              : `<span class="zstat-pill zstat-NEAR">🟠 LÄUFT AUF ZONE ZU (${fmtPct(a.distance_pct)})</span>`);
+
+        return `
+          <div class="agent-card ${cardCls}">
+            <div class="agent-card-top">
+              <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;">
+                <span class="otype-badge ${sideCls}">${a.side} ${a.shares ? a.shares + "×" : ""}</span>
+                <strong class="sec-chart-link" data-open-chart="${escapeXml(a.symbol)}" style="font-size:13.5px;color:var(--text-strong);">${escapeXml(a.name)} (${escapeXml(a.display_symbol)}) <span class="chart-jump-ico">↗</span></strong>
+              </div>
+              ${urgBadge}
+            </div>
+            <div class="agent-card-mid">
+              <span>Live: <strong>${fmtEur(a.current_price_eur)}</strong> → Ziel: <strong>${fmtEur(a.target_price_eur)}</strong> (<strong>${fmtPct(a.distance_pct)}</strong>)</span>
+              <span>Volumen: <strong>${fmtEur(a.est_value_eur)}</strong>${a.side === "SELL" && a.est_pnl_eur ? ` · G/V: <strong>${fmtEur(a.est_pnl_eur, true)}</strong>` : ""}</span>
+            </div>
+            <div class="agent-tr-callout">${escapeXml(a.tr_instruction)}</div>
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+              <span class="muted" style="font-size:11px;">${escapeXml(a.note || "")}</span>
+              <div style="display:flex;gap:6px;">
+                <button type="button" class="btn btn-xs ${a.order_placed ? "btn-ghost" : "btn-primary"} ag-btn-placed" data-aidx="${idx}">
+                  ${a.order_placed ? "↺ Als offen markieren" : "📌 Jetzt in TR eingestellt ✓"}
+                </button>
+                <button type="button" class="btn btn-xs btn-ghost" data-open-chart="${escapeXml(a.symbol)}">Chart ↗</button>
+              </div>
+            </div>
+          </div>
+        `;
+      })
+      .join("");
+
+    alertsWrap.querySelectorAll(".ag-btn-placed").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const a = alerts[Number(btn.dataset.aidx)];
+        if (!a) return;
+        btn.disabled = true;
+        try {
+          await fetch("/api/agent/mark-placed", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              symbol: a.symbol,
+              side: a.side,
+              target_price_eur: a.target_price_eur,
+              isin: a.isin,
+              schedule_id: a.schedule_id,
+              placed: !a.order_placed,
+            }),
+          });
+          await loadPortfolio();
+          await runRadarAgent(true);
+        } finally {
+          btn.disabled = false;
+        }
+      });
+    });
+  }
+
+  // 2. Render External Market Opportunities List
+  const opps = data.opportunities || [];
+  if (!opps.length) {
+    oppsWrap.innerHTML = `<div class="empty-state">Keine externen Kandidaten erfüllen aktuell die strengen Kaufzonen- &amp; CRV-Filter.</div>`;
+  } else {
+    oppsWrap.innerHTML = opps
+      .map((o, idx) => {
+        const zPill = o.zone_status === "IN_ZONE"
+          ? `<span class="zstat-pill zstat-IN_ZONE">🟢 IN KAUFZONE (${fmtPct(o.distance_pct)})</span>`
+          : `<span class="zstat-pill zstat-NEAR">🟠 NAHE ZONE (${fmtPct(o.distance_pct)})</span>`;
+        const tagsHtml = (o.tags || []).map((tg) => `<span class="sr-tag">${escapeXml(tg)}</span>`).join("");
+
+        return `
+          <div class="agent-card opp-${o.zone_status}">
+            <div class="agent-card-top">
+              <div>
+                <strong class="sec-chart-link" data-open-chart="${escapeXml(o.symbol)}" style="font-size:13.5px;color:var(--text-strong);">${escapeXml(o.name)} (${escapeXml(o.display_symbol)}) <span class="chart-jump-ico">↗</span></strong>
+                <span class="muted" style="font-size:11px;margin-left:6px;">52W: ${o.drawdown_52w_pct.toFixed(1)}% · RSI ${o.rsi14.toFixed(0)}</span>
+              </div>
+              ${zPill}
+            </div>
+            <div class="agent-card-mid">
+              <span>Kurs: <strong>${fmtEur(o.last_price_eur)}</strong> · Zone 1: <strong>${fmtEur(o.zone_low_eur)}–${fmtEur(o.zone_high_eur)}</strong></span>
+              <strong class="text-success">CRV ${o.rr_ratio.toFixed(2)} : 1 (${o.quality_score}/100)</strong>
+            </div>
+            <div style="font-size:11.5px;font-family:'JetBrains Mono',monospace;" class="muted">
+              Limit: <strong>${fmtEur(o.limit_entry_eur)}</strong> · SL: <span class="text-danger">${fmtEur(o.stop_loss_eur)}</span> · Ziel 2: <span class="text-success">${fmtEur(o.target_2_eur)}</span>
+            </div>
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+              <div class="sr-tags">${tagsHtml}</div>
+              <div style="display:flex;gap:6px;">
+                <button type="button" class="btn btn-xs btn-primary ag-btn-addwl" data-oidx="${idx}">+ Auf Wishlist</button>
+                <button type="button" class="btn btn-xs btn-ghost" data-open-chart="${escapeXml(o.symbol)}">Chart ↗</button>
+              </div>
+            </div>
+          </div>
+        `;
+      })
+      .join("");
+
+    oppsWrap.querySelectorAll(".ag-btn-addwl").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const o = opps[Number(btn.dataset.oidx)];
+        if (!o) return;
+        btn.disabled = true;
+        try {
+          await fetch("/api/portfolio/wishlist", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              symbol: o.symbol,
+              name: o.name,
+              intent: "NEW",
+              theme: `Radar-Agent Chance (CRV ${o.rr_ratio.toFixed(1)}:1)`,
+              target_budget_eur: 2000,
+              zone1_low_eur: o.zone_low_eur,
+              zone1_high_eur: o.zone_high_eur,
+              limit1_eur: o.limit_entry_eur,
+              stop_loss_eur: o.stop_loss_eur,
+              target_sell_eur: o.target_2_eur,
+              notes: `Vom Radar-Agenten entdeckt (${o.rationale_de || ""})`,
+              auto_zones: false,
+            }),
+          });
+          btn.textContent = "✓ In Wishlist";
+          await loadPortfolio();
+        } finally {
+          setTimeout(() => runRadarAgent(true), 500);
+        }
+      });
+    });
+  }
+}
+
+/* ============================================================================
    CHART RADAR FUNCTIONS (TRADINGVIEW + RULER + BUY ZONES + AI + MCP)
    ============================================================================ */
 function getSelectedZonePlan(analysis) {
@@ -2343,6 +2705,8 @@ function updateMcpDefaultArgs() {
     sample = { scope: "top", lang: "both", limit_tickers: 12, per_ticker: 3 };
   } else if (toolName === "rradar_generate_depot_news_report") {
     sample = { scope: "top", lang: "both", limit_tickers: 15 };
+  } else if (toolName === "rradar_run_radar_agent") {
+    sample = { universe: "all_leaders", strategy: "position", alert_threshold_pct: 4.5, min_rr: 2.0 };
   }
   const inp = document.getElementById("mcpArgsInput");
   if (inp) inp.value = JSON.stringify(sample);
@@ -3622,6 +3986,30 @@ async function bootstrap() {
     const txt = document.getElementById("newsBriefingPre")?.textContent || "";
     if (txt) navigator.clipboard.writeText(txt);
   });
+
+  // View 5: Autonomous / On-Demand Radar-Agent Controls
+  const agAutoSel = document.getElementById("agentAutoInterval");
+  if (agAutoSel) {
+    agAutoSel.value = String(state.agentAutoMinutes || 0);
+    if (state.agentAutoMinutes > 0) setupAgentAutoTimer(state.agentAutoMinutes);
+    agAutoSel.addEventListener("change", (e) => setupAgentAutoTimer(parseInt(e.target.value, 10)));
+  }
+  document.getElementById("agentUniverseSelect")?.addEventListener("change", (e) => {
+    state.agentUniverse = e.target.value;
+    runRadarAgent(false);
+  });
+  document.getElementById("agentThresholdSelect")?.addEventListener("change", (e) => {
+    state.agentThresholdPct = parseFloat(e.target.value || "4.5");
+    runRadarAgent(false);
+  });
+  document.getElementById("btnRunAgentNow")?.addEventListener("click", () => runRadarAgent(false));
+  document.getElementById("btnRunAgentAi")?.addEventListener("click", runRadarAgentAi);
+  document.getElementById("btnAgentEnableNotify")?.addEventListener("click", async () => {
+    if (typeof Notification === "undefined") return;
+    await Notification.requestPermission();
+    updateNotifyButtonLabel();
+  });
+  updateNotifyButtonLabel();
 
   document.getElementById("btnToggleAddModal").addEventListener("click", () => {
     document.getElementById("depotEditDrawer").classList.toggle("hidden");

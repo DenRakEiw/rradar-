@@ -54,6 +54,7 @@ from rradar.portfolio import (
     import_csv_to_sqlite,
     list_holdings_raw,
     list_wishlist_raw,
+    mark_target_order_placed,
     patch_schedule_item,
     save_holding_plan,
     set_cash_eur,
@@ -894,6 +895,65 @@ def api_get_portfolio_news(
         per_ticker=per_ticker,
         symbol_filter=symbol,
     )
+
+
+# =============================================================================
+# RADAR-AGENT ENDPOINTS (ZONE GUARDIAN, TR CASH MANAGER & OPPORTUNITY SCANNER)
+# =============================================================================
+
+@app.get("/api/agent/run")
+def api_run_radar_agent(
+    universe: str = Query("all_leaders"),
+    strategy: StrategyMode = Query("position"),
+    alert_threshold_pct: float = Query(4.5, ge=0.5, le=15.0),
+    min_rr: float = Query(2.0, ge=1.0, le=8.0),
+) -> dict[str, Any]:
+    from rradar.agent import run_radar_agent_scan
+
+    return run_radar_agent_scan(
+        universe=universe,
+        strategy=strategy,
+        alert_threshold_pct=alert_threshold_pct,
+        min_rr=min_rr,
+    )
+
+
+@app.post("/api/agent/ai")
+def api_run_radar_agent_ai(
+    body: dict[str, Any] = Body(...),
+    x_openrouter_key: str | None = Header(default=None),
+) -> dict[str, Any]:
+    from rradar.agent import run_radar_agent_llm_commentary, run_radar_agent_scan
+
+    agent_data = body.get("agent_data") or run_radar_agent_scan(
+        universe=str(body.get("universe") or "all_leaders"),
+        strategy=body.get("strategy") or "position",
+        alert_threshold_pct=float(body.get("alert_threshold_pct") or 4.5),
+        min_rr=float(body.get("min_rr") or 2.0),
+    )
+    try:
+        res = run_radar_agent_llm_commentary(
+            agent_data=agent_data,
+            openrouter_key_override=x_openrouter_key,
+            model_override=str(body.get("model") or ""),
+            lang=str(body.get("lang") or "de"),
+        )
+        return {"ok": True, **res}
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/api/agent/mark-placed")
+def api_agent_mark_order_placed(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    res = mark_target_order_placed(
+        symbol=str(body.get("symbol") or ""),
+        side=str(body.get("side") or ""),
+        target_price_eur=float(body.get("target_price_eur") or 0.0),
+        isin=str(body.get("isin") or ""),
+        schedule_id=int(body["schedule_id"]) if body.get("schedule_id") else None,
+        placed=bool(body.get("placed", True)),
+    )
+    return {"ok": True, **res}
 
 
 @app.get("/api/portfolio/export.csv")

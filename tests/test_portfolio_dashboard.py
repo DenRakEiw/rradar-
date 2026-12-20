@@ -236,3 +236,38 @@ def test_wishlist_schedule_inline_notes_and_alltime_dividends(tmp_path: Path) ->
 
     assert delete_wishlist_item("9880.HK", db_path=db_file) is True
     assert delete_schedule_item(sc["id"], db_path=db_file) is True
+
+
+def test_mark_target_order_placed_syncs_steps_and_schedule(tmp_path: Path) -> None:
+    from rradar.portfolio import mark_target_order_placed, save_holding_plan, upsert_schedule_item
+
+    db_file = tmp_path / "agent_mark.db"
+    import_csv_to_sqlite(
+        "ISIN;Ticker;Name;Typ;Stück;Einstandskurs\nUS67066G1040;NVDA;NVIDIA Corp;STOCK;50;120.00\n",
+        db_path=db_file,
+    )
+    save_holding_plan(
+        "US67066G1040",
+        "SELL",
+        [{"side": "SELL", "shares": 25, "target_price_eur": 170.80, "order_placed": False}],
+        ticker="NVDA",
+        db_path=db_file,
+    )
+    sc = upsert_schedule_item(
+        exec_date="2027-01-05",
+        symbol="NVDA",
+        order_type="LIMIT_SELL",
+        shares=25,
+        target_price_eur=170.80,
+        status="PENDING",
+        db_path=db_file,
+    )
+    res = mark_target_order_placed("NVDA", side="SELL", target_price_eur=170.80, schedule_id=sc["id"], placed=True, db_path=db_file)
+    assert res["placed"] is True
+    assert res["updated"] >= 2
+    ov = build_portfolio_overview(
+        db_path=db_file,
+        quote_map_override={"NVDA": {"price_eur": 169.50, "prev_close_eur": 168.0, "day_change_pct": 0.9, "currency": "USD"}},
+    )
+    assert ov["holdings"][0]["plan_steps"][0]["order_placed"] is True
+    assert ov["schedule"][0]["status"] == "ORDER_ACTIVE"

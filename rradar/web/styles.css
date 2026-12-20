@@ -1959,3 +1959,100 @@ body[data-theme="night"] .chip-holding {
   color: var(--accent);
   transform: translate(1px, -1px);
 }
+
+/* ============================================================================
+   v1.2.0: RADAR-AGENT WORKSPACE (ZONE GUARDIAN & OPPORTUNITY DISCOVERY)
+   ============================================================================ */
+.nav-alert-badge {
+  background: var(--accent) !important;
+  color: #ffffff !important;
+  font-weight: 700;
+}
+
+.agent-commentary-out {
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--text-main);
+  white-space: pre-wrap;
+}
+
+.agent-board-grid {
+  display: grid;
+  grid-template-columns: 1.05fr 0.95fr;
+  gap: 14px;
+  align-items: start;
+}
+
+@media (max-width: 1280px) {
+  .agent-board-grid { grid-template-columns: 1fr; }
+}
+
+.agent-cards-list {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 12px 14px;
+}
+
+.agent-card {
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-left: 3.5px solid var(--border);
+  border-radius: 7px;
+  padding: 11px 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.agent-card.urg-ACTION_NOW {
+  border-left-color: var(--accent);
+  background: var(--bg-card);
+  box-shadow: 0 2px 6px rgba(234, 88, 12, 0.09);
+}
+
+.agent-card.urg-APPROACHING {
+  border-left-color: var(--amber);
+}
+
+.agent-card.urg-PLACED {
+  border-left-color: var(--green);
+  opacity: 0.76;
+}
+
+.agent-card.opp-IN_ZONE {
+  border-left-color: var(--green);
+  background: var(--bg-card);
+}
+
+.agent-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.agent-card-mid {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 12px;
+}
+
+.agent-tr-callout {
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 5px 8px;
+  border-radius: 5px;
+  background: var(--bg-subtle);
+  color: var(--text-strong);
+}
+
+.agent-card.urg-ACTION_NOW .agent-tr-callout {
+  background: var(--accent-soft);
+  color: var(--accent);
+}

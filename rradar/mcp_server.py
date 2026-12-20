@@ -195,6 +195,31 @@ MCP_TOOLS: list[dict[str, Any]] = [
             },
         },
     },
+    {
+        "name": "rradar_run_radar_agent",
+        "description": (
+            "Run the autonomous Radar-Agent: checks all Depot holdings' target sell/rebuy zones and Buy-Wishlist "
+            "entries to alert WHICH orders must be placed in Trade Republic right now (managing TR's 100% cash-block "
+            "rule), and scans external market leaders for new high-CRV Buy-Zone opportunities."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "universe": {
+                    "type": "string",
+                    "enum": ["all_leaders", "ai_semis_robotics", "moats_dax_europe"],
+                    "default": "all_leaders",
+                },
+                "strategy": {
+                    "type": "string",
+                    "enum": ["swing", "position", "longterm"],
+                    "default": "position",
+                },
+                "alert_threshold_pct": {"type": "number", "default": 4.5},
+                "min_rr": {"type": "number", "default": 2.0},
+            },
+        },
+    },
 ]
 
 MCP_RESOURCES: list[dict[str, Any]] = [
@@ -327,6 +352,16 @@ def execute_mcp_tool(name: str, arguments: dict[str, Any] | None = None) -> dict
             lang=str(args.get("lang", "both")),
             limit_tickers=int(args.get("limit_tickers", 15)),
             per_ticker=3,
+        )
+
+    if name == "rradar_run_radar_agent":
+        from rradar.agent import run_radar_agent_scan
+
+        return run_radar_agent_scan(
+            universe=str(args.get("universe", "all_leaders")),
+            strategy=args.get("strategy", "position"),
+            alert_threshold_pct=float(args.get("alert_threshold_pct", 4.5)),
+            min_rr=float(args.get("min_rr", 2.0)),
         )
 
     raise ValueError(f"Unknown MCP tool: '{name}'")

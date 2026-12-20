@@ -1253,6 +1253,51 @@ def delete_schedule_item(item_id: int, db_path: Path | None = None) -> bool:
         conn.close()
 
 
+def mark_target_order_placed(
+    symbol: str,
+    side: str = "",
+    target_price_eur: float = 0.0,
+    isin: str = "",
+    schedule_id: int | None = None,
+    placed: bool = True,
+    db_path: Path | None = None,
+) -> dict[str, Any]:
+    """Mark a holding plan step and/or execution schedule row as active in Trade Republic (ORDER_ACTIVE)."""
+    sym = resolve_symbol_alias(symbol)
+    conn = _get_conn(db_path)
+    updated = 0
+    try:
+        if schedule_id:
+            conn.execute(
+                "UPDATE execution_schedule SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+                ("ORDER_ACTIVE" if placed else "PENDING", int(schedule_id)),
+            )
+            updated += 1
+        elif sym:
+            conn.execute(
+                "UPDATE execution_schedule SET status = ?, updated_at = CURRENT_TIMESTAMP "
+                "WHERE UPPER(symbol) = ? AND status != 'DONE' AND ABS(target_price_eur - ?) <= MAX(0.5, ? * 0.015)",
+                ("ORDER_ACTIVE" if placed else "PENDING", sym.upper(), float(target_price_eur), float(target_price_eur)),
+            )
+
+        target_isin = isin.strip().upper()
+        if not target_isin and sym:
+            hrow = conn.execute("SELECT isin FROM holdings WHERE UPPER(ticker) = ? LIMIT 1", (sym.upper(),)).fetchone()
+            if hrow:
+                target_isin = hrow["isin"].upper()
+        if target_isin and target_price_eur > 0:
+            cur = conn.execute(
+                "UPDATE holding_plan_steps SET order_placed = ? "
+                "WHERE UPPER(isin) = ? AND (? = '' OR UPPER(side) = ?) AND ABS(target_price_eur - ?) <= MAX(0.5, ? * 0.015)",
+                (1 if placed else 0, target_isin, side.upper(), side.upper(), float(target_price_eur), float(target_price_eur)),
+            )
+            updated += cur.rowcount
+        conn.commit()
+        return {"symbol": sym, "placed": placed, "updated": updated}
+    finally:
+        conn.close()
+
+
 def _enrich_schedule_items(
     raw_sched: list[dict[str, Any]],
     quotes: dict[str, dict[str, Any]],
