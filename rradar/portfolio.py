@@ -6,16 +6,17 @@ import sqlite3
 from collections import defaultdict
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import yfinance as yf
 
-from rradar.providers.fx import get_fx_rate_to_eur
+from rradar.models import AllocationSlice, BilingualText, HoldingSnapshot
+from rradar.providers.market_data import fetch_quotes_batch
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 DB_PATH = DATA_DIR / "portfolio.local.db"
 
-# Common European / US / Asian ISIN -> Yahoo Finance Ticker mappings
+# Public ISIN -> canonical Yahoo Finance ticker mappings (preferring direct EUR Xetra/EU listings for UCITS ETFs & GDRs)
 KNOWN_ISIN_MAP: dict[str, str] = {
     "US5949181045": "MSFT",
     "US0231351067": "AMZN",
@@ -26,12 +27,12 @@ KNOWN_ISIN_MAP: dict[str, str] = {
     "LU2458332611": "ALVO",
     "KY30744W1070": "FTCHQ",
     "CNE100000304": "1072.HK",
-    "US78392B1070": "000660.KS",
+    "US78392B1070": "HY9H.F",
     "KYG875721634": "0700.HK",
     "DE0005200000": "BEI.DE",
     "US67066G1040": "NVDA",
-    "IE00BFY0GT14": "XDWD.DE",
-    "IE000BI8OT95": "LCUW.DE",
+    "IE00BFY0GT14": "SPPW.DE",
+    "IE000BI8OT95": "MWRD.PA",
     "DE0007037129": "RWE.DE",
     "US02079K1079": "GOOG",
     "US02079K3059": "GOOGL",
@@ -40,8 +41,9 @@ KNOWN_ISIN_MAP: dict[str, str] = {
     "US9113121068": "UPS",
     "KYG8068L1086": "SN",
     "KYG017191142": "9988.HK",
+    "KYG596691041": "3690.HK",
     "US01609W1027": "BABA",
-    "IE00BKM4GZ66": "EIMI.L",
+    "IE00BKM4GZ66": "IS3N.DE",
     "US11135F1012": "AVGO",
     "US0420682058": "ARM",
     "DE0005557508": "DTE.DE",
@@ -51,15 +53,15 @@ KNOWN_ISIN_MAP: dict[str, str] = {
     "GB0002875804": "BATS.L",
     "US64110L1061": "NFLX",
     "IE00B8GKDB10": "VGWD.DE",
-    "IE00B4ND3602": "IGLN.L",
-    "DE000EWG2LD7": "EWG2.DE",
+    "IE00B4ND3602": "PPFB.DE",
+    "DE000EWG2LD7": "EWG2.SG",
     "US21037T1097": "CEG",
     "DE000A1EWWW0": "ADS.DE",
     "US6092071058": "MDLZ",
     "KYG9830T1067": "1810.HK",
     "DE0008430026": "MUV2.DE",
     "DE0008402215": "HNR1.DE",
-    "IE00BJ5JNZ06": "XDWH.DE",
+    "IE00BJ5JNZ06": "36B3.DE",
     "US30303M1027": "META",
     "US21873S1087": "CRWV",
     "US81762P1021": "NOW",
@@ -70,6 +72,136 @@ KNOWN_ISIN_MAP: dict[str, str] = {
     "US88160R1014": "TSLA",
     "US0846707026": "BRK-B",
 }
+
+PALETTE: list[str] = [
+    "#3b82f6", "#10b981", "#8b5cf6", "#f59e0b", "#06b6d4",
+    "#ec4899", "#14b8a6", "#f97316", "#6366f1", "#eab308",
+    "#ef4444", "#84cc16", "#64748b",
+]
+
+_SECTOR_LABELS: dict[str, tuple[str, str]] = {
+    "SEMIS_AI": ("Semiconductors & AI Chips", "Halbleiter & KI-Chips"),
+    "BIG_TECH": ("Big Tech, Cloud & Software", "Big Tech, Cloud & Software"),
+    "ROBOTICS": ("Robotics & Physical AI", "Robotik & Physical AI"),
+    "ASIA_TECH": ("China & Asia Tech / EV", "China & Asien Tech / EV"),
+    "FINANCIALS": ("Insurance & Financials", "Versicherungen & Finanzen"),
+    "CONSUMER": ("Consumer Brands & Staples", "Konsum & Marken"),
+    "INDUSTRIALS": ("Industrials & Infrastructure", "Industrie, Bau & Logistik"),
+    "ENERGY_TELCO": ("Energy, Utilities & Telecom", "Energie, Versorger & Telekom"),
+    "HEALTH": ("Healthcare & Biotech", "Gesundheit & Biotech"),
+    "ETF_WORLD": ("Global & Sector ETFs", "Welt- & Sektor-ETFs"),
+    "GOLD": ("Gold & Precious Metals", "Gold & Edelmetalle"),
+    "OTHER": ("Other Equities", "Sonstige Aktien"),
+}
+
+_REGION_LABELS: dict[str, tuple[str, str]] = {
+    "USA": ("United States", "USA"),
+    "DE": ("Germany", "Deutschland"),
+    "EU": ("Europe (ex DE)", "Europa (ex DE)"),
+    "CHINA": ("China & Hong Kong", "China & Hongkong"),
+    "ASIA_DEV": ("Taiwan & South Korea", "Taiwan & Südkorea"),
+    "GLOBAL_ETF": ("Global / World ETFs", "Welt / Global-ETFs"),
+    "GOLD": ("Commodities / Gold", "Rohstoffe / Gold"),
+    "OTHER": ("Other Regions", "Sonstige Regionen"),
+}
+
+_TICKER_SECTOR_HINT: dict[str, str] = {
+    "NVDA": "SEMIS_AI", "AMD": "SEMIS_AI", "TSM": "SEMIS_AI", "AVGO": "SEMIS_AI",
+    "ARM": "SEMIS_AI", "HY9H.F": "SEMIS_AI", "000660.KS": "SEMIS_AI", "AIXA.DE": "SEMIS_AI",
+    "ASML": "SEMIS_AI", "ASML.AS": "SEMIS_AI", "INTC": "SEMIS_AI", "MU": "SEMIS_AI", "QCOM": "SEMIS_AI",
+    "MSFT": "BIG_TECH", "GOOG": "BIG_TECH", "GOOGL": "BIG_TECH", "AMZN": "BIG_TECH",
+    "META": "BIG_TECH", "AAPL": "BIG_TECH", "NFLX": "BIG_TECH", "NOW": "BIG_TECH",
+    "CRWV": "BIG_TECH", "ORCL": "BIG_TECH", "CRM": "BIG_TECH", "SAP.DE": "BIG_TECH", "PLTR": "BIG_TECH",
+    "9880.HK": "ROBOTICS", "SYM": "ROBOTICS", "ISRG": "ROBOTICS", "TER": "ROBOTICS",
+    "TSLA": "ROBOTICS", "ABBN.SW": "ROBOTICS", "1810.HK": "ROBOTICS", "FANUY": "ROBOTICS",
+    "9988.HK": "ASIA_TECH", "BABA": "ASIA_TECH", "0700.HK": "ASIA_TECH", "1211.HK": "ASIA_TECH",
+    "3690.HK": "ASIA_TECH", "JD": "ASIA_TECH", "PDD": "ASIA_TECH",
+    "MUV2.DE": "FINANCIALS", "HNR1.DE": "FINANCIALS", "ALV.DE": "FINANCIALS", "BRK-B": "FINANCIALS",
+    "JPM": "FINANCIALS", "V": "FINANCIALS", "MA": "FINANCIALS",
+    "PEP": "CONSUMER", "KO": "CONSUMER", "MCD": "CONSUMER", "MDLZ": "CONSUMER",
+    "BEI.DE": "CONSUMER", "ADS.DE": "CONSUMER", "BATS.L": "CONSUMER", "SN": "CONSUMER", "FTCHQ": "CONSUMER",
+    "HOT.DE": "INDUSTRIALS", "UPS": "INDUSTRIALS", "1072.HK": "INDUSTRIALS", "SIE.DE": "INDUSTRIALS",
+    "CAT": "INDUSTRIALS", "ETN": "INDUSTRIALS",
+    "RWE.DE": "ENERGY_TELCO", "CEG": "ENERGY_TELCO", "DTE.DE": "ENERGY_TELCO", "SKM": "ENERGY_TELCO",
+    "ALVO": "HEALTH", "LLY": "HEALTH", "NVO": "HEALTH", "UNH": "HEALTH", "JNJ": "HEALTH",
+}
+
+_ADR_REGION_OVERRIDE: dict[str, str] = {
+    "TSM": "ASIA_DEV",
+    "HY9H.F": "ASIA_DEV",
+    "000660.KS": "ASIA_DEV",
+    "SKM": "ASIA_DEV",
+    "BABA": "CHINA",
+    "JD": "CHINA",
+    "PDD": "CHINA",
+    "ARM": "EU",
+}
+
+
+def classify_holding(
+    isin: str, ticker: str, name: str, raw_asset_class: str = "STOCK"
+) -> tuple[Literal["STOCK", "ETF", "COMMODITY"], BilingualText, BilingualText]:
+    """Classify a security into (asset_type, sector, economic_region) without external API latency."""
+    sym = (ticker or "").strip().upper()
+    isn = (isin or "").strip().upper()
+    nm = (name or "").upper()
+    ac = (raw_asset_class or "STOCK").strip().upper()
+
+    # 1. Commodity / Gold ETCs
+    if sym in {"PPFB.DE", "IGLN.L", "EWG2.SG", "EWG2.DE", "4GLD.DE", "GLD", "IAU"} or "GOLD" in nm or "SILVER" in nm:
+        s_en, s_de = _SECTOR_LABELS["GOLD"]
+        r_en, r_de = _REGION_LABELS["GOLD"]
+        return "COMMODITY", BilingualText(en=s_en, de=s_de), BilingualText(en=r_en, de=r_de)
+
+    # 2. ETFs & Index Funds
+    is_etf = (
+        ac == "FUND"
+        or sym in {"SPPW.DE", "MWRD.PA", "IS3N.DE", "EIMI.L", "VGWD.DE", "36B3.DE", "XDWD.DE", "XDWH.DE", "LCUW.DE"}
+        or any(k in nm for k in ("ETF", "MSCI", "FTSE", "UCITS", "S&P 500", "STOXX", "CORE "))
+    )
+    if is_etf:
+        s_en, s_de = _SECTOR_LABELS["ETF_WORLD"]
+        r_en, r_de = _REGION_LABELS["GLOBAL_ETF"]
+        return "ETF", BilingualText(en=s_en, de=s_de), BilingualText(en=r_en, de=r_de)
+
+    # 3. Individual Stocks -> Sector
+    sec_key = _TICKER_SECTOR_HINT.get(sym, "OTHER")
+    if sec_key == "OTHER":
+        if any(w in nm for w in ("SEMI", "CHIP", "SILICON", "MICRO")):
+            sec_key = "SEMIS_AI"
+        elif any(w in nm for w in ("ROBOT", "AUTOMAT")):
+            sec_key = "ROBOTICS"
+        elif any(w in nm for w in ("CLOUD", "SOFTWARE", "TECH", "CYBER")):
+            sec_key = "BIG_TECH"
+        elif any(w in nm for w in ("INSUR", "RÜCK", "BANK", "FINANC", "ALLIANZ")):
+            sec_key = "FINANCIALS"
+        elif any(w in nm for w in ("PHARMA", "BIO", "HEALTH", "MED")):
+            sec_key = "HEALTH"
+        elif any(w in nm for w in ("ENERGY", "POWER", "SOLAR", "ELECTRIC", "TELEKOM", "TELECOM")):
+            sec_key = "ENERGY_TELCO"
+
+    # 4. Economic Region
+    if sym in _ADR_REGION_OVERRIDE:
+        reg_key = _ADR_REGION_OVERRIDE[sym]
+    elif sym.endswith(".HK") or isn.startswith("CN") or any(w in nm for w in ("ALIBABA", "TENCENT", "XIAOMI", "BYD", "MEITUAN", "DONGFANG")):
+        reg_key = "CHINA"
+    elif sym.endswith((".KS", ".KQ")) or "HYNIX" in nm or "TAIWAN" in nm:
+        reg_key = "ASIA_DEV"
+    elif isn.startswith("DE") or sym.endswith(".DE"):
+        reg_key = "DE"
+    elif isn.startswith("US"):
+        reg_key = "USA"
+    elif isn.startswith(("GB", "FR", "NL", "CH", "LU", "IE", "IT", "ES", "SE", "DK")) or sym.endswith((".L", ".PA", ".AS", ".SW", ".MI")):
+        reg_key = "EU"
+    elif isn.startswith("KY"):
+        # Cayman-incorporated US operating companies (e.g. SharkNinja) vs China ADR/HK
+        reg_key = "USA" if not sym.endswith(".HK") and sec_key != "ASIA_TECH" else "CHINA"
+    else:
+        reg_key = "OTHER"
+
+    s_en, s_de = _SECTOR_LABELS[sec_key]
+    r_en, r_de = _REGION_LABELS[reg_key]
+    return "STOCK", BilingualText(en=s_en, de=s_de), BilingualText(en=r_en, de=r_de)
 
 
 def _get_conn(db_path: Path | None = None) -> sqlite3.Connection:
@@ -89,10 +221,16 @@ def _get_conn(db_path: Path | None = None) -> sqlite3.Connection:
             invested_eur REAL NOT NULL,
             realized_pnl_eur REAL NOT NULL DEFAULT 0.0,
             dividends_eur REAL NOT NULL DEFAULT 0.0,
+            manual_ticker INTEGER NOT NULL DEFAULT 0,
             updated_at TEXT DEFAULT CURRENT_TIMESTAMP
         )
         """
     )
+    try:
+        conn.execute("ALTER TABLE holdings ADD COLUMN manual_ticker INTEGER NOT NULL DEFAULT 0")
+    except sqlite3.OperationalError:
+        pass
+
     conn.execute(
         """
         CREATE TABLE IF NOT EXISTS isin_map (
@@ -101,15 +239,56 @@ def _get_conn(db_path: Path | None = None) -> sqlite3.Connection:
         )
         """
     )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS portfolio_meta (
+            key TEXT PRIMARY KEY,
+            value TEXT NOT NULL
+        )
+        """
+    )
+
+    # Auto-upgrade any non-manual ticker when KNOWN_ISIN_MAP provides a more accurate EUR listing
+    rows = conn.execute("SELECT isin, ticker, manual_ticker FROM holdings").fetchall()
+    for r in rows:
+        if not r["manual_ticker"] and r["isin"] in KNOWN_ISIN_MAP:
+            better = KNOWN_ISIN_MAP[r["isin"]]
+            if r["ticker"] != better:
+                conn.execute("UPDATE holdings SET ticker = ? WHERE isin = ?", (better, r["isin"]))
+
     conn.commit()
     return conn
+
+
+def get_cash_eur(db_path: Path | None = None) -> float:
+    conn = _get_conn(db_path)
+    try:
+        row = conn.execute("SELECT value FROM portfolio_meta WHERE key = 'cash_eur'").fetchone()
+        return round(float(row["value"]), 2) if row else 0.0
+    except Exception:
+        return 0.0
+    finally:
+        conn.close()
+
+
+def set_cash_eur(cash_eur: float, db_path: Path | None = None) -> float:
+    val = round(max(0.0, float(cash_eur)), 2)
+    conn = _get_conn(db_path)
+    try:
+        conn.execute(
+            "INSERT OR REPLACE INTO portfolio_meta (key, value) VALUES ('cash_eur', ?)",
+            (str(val),),
+        )
+        conn.commit()
+        return val
+    finally:
+        conn.close()
 
 
 def resolve_isin_to_ticker(isin: str, conn: sqlite3.Connection | None = None) -> str:
     clean = isin.strip().upper()
     if not clean:
         return ""
-    # If already a Yahoo ticker (not a 12-char ISIN), return directly
     if len(clean) != 12 or "." in clean or "-" in clean:
         return clean
     if clean in KNOWN_ISIN_MAP:
@@ -125,7 +304,6 @@ def resolve_isin_to_ticker(isin: str, conn: sqlite3.Connection | None = None) ->
         if row and row["ticker"]:
             return str(row["ticker"])
 
-        # Fallback: Yahoo Finance Search API
         found_ticker = clean
         try:
             s = yf.Search(clean, max_results=3)
@@ -150,7 +328,6 @@ def _parse_num(raw: str | None) -> float:
     if not raw:
         return 0.0
     s = str(raw).strip().replace("\xa0", "").replace(" ", "")
-    # Handle German number format "1.234,56" vs standard "1234.56"
     if "," in s and "." in s:
         if s.rfind(",") > s.rfind("."):
             s = s.replace(".", "").replace(",", ".")
@@ -176,7 +353,6 @@ def import_csv_to_sqlite(csv_text: str, db_path: Path | None = None) -> dict[str
     A) Trade Republic `Transaktionsexport.csv` (full FIFO + Corporate Actions + Dividends, zero PII saved!)
     B) Portfolio Performance / Generic Holdings CSV (`Symbol/ISIN`, `Stück/Shares`, `Einstandskurs/Buy-In`)
     """
-    # Detect delimiter
     first_line = csv_text.splitlines()[0] if csv_text.strip() else ""
     delimiter = ";" if first_line.count(";") > first_line.count(",") else ","
     reader = csv.DictReader(io.StringIO(csv_text), delimiter=delimiter)
@@ -188,10 +364,8 @@ def import_csv_to_sqlite(csv_text: str, db_path: Path | None = None) -> dict[str
 
     conn = _get_conn(db_path)
     try:
-        # Format A: Trade Republic Transaction Export
         if "category" in headers and "type" in headers and "shares" in headers:
             return _import_trade_republic_transactions(rows, conn)
-        # Format B: Portfolio Performance Vermögensaufstellung / Generic Holdings CSV
         return _import_holdings_snapshot(rows, headers, conn)
     finally:
         conn.close()
@@ -204,7 +378,6 @@ def _import_trade_republic_transactions(
     Reconstruct current open positions and exact German FIFO Buy-Ins from Trade Republic transactions.
     Privacy-by-Design: ignores all CASH/CUSTOMER_INBOUND, CARD_TRANSACTION, names, and IBANs.
     """
-    # Sort chronologically by datetime/date
     sorted_rows = sorted(rows, key=lambda r: (r.get("datetime") or r.get("date") or ""))
 
     lots_by_isin: dict[str, list[_Lot]] = defaultdict(list)
@@ -213,7 +386,6 @@ def _import_trade_republic_transactions(
     realized_by_isin: dict[str, float] = defaultdict(float)
     dividends_by_isin: dict[str, float] = defaultdict(float)
 
-    # Track pending split/merger cost transfers on same date when ISIN changes
     pending_out_cost_by_date: dict[str, list[tuple[str, float]]] = defaultdict(list)
 
     for r in sorted_rows:
@@ -242,7 +414,6 @@ def _import_trade_republic_transactions(
 
         if cat == "TRADING" and typ == "BUY" and sh > 0:
             total_cost = abs(amt) if amt != 0 else (sh * price + fee)
-            # Note: in TR CSV, `amount` is share value without fee, `fee` is e.g. `-1.00`
             if amt < 0 and abs(abs(amt) - sh * price) < 0.15:
                 total_cost = abs(amt) + fee
             cps = total_cost / sh
@@ -251,7 +422,6 @@ def _import_trade_republic_transactions(
         elif cat == "TRADING" and typ == "SELL" and sh != 0:
             sell_qty = abs(sh)
             proceeds = amt - fee if amt > 0 else (sell_qty * price - fee)
-            sell_cps = proceeds / sell_qty if sell_qty > 0 else 0.0
 
             rem = sell_qty
             q_lots = lots_by_isin[isin]
@@ -272,7 +442,6 @@ def _import_trade_republic_transactions(
             cur_cost = sum(l.shares * l.cost_per_share for l in q_lots)
 
             if typ in ("WORTHLESS", "REDEMPTION", "SETTLEMENT_CASH_INTERMEDIATE_SHARES") and sh < 0:
-                # Position extinguished / redeemed
                 rem = abs(sh)
                 while rem > 1e-9 and q_lots:
                     head = q_lots[0]
@@ -283,29 +452,26 @@ def _import_trade_republic_transactions(
                         q_lots.pop(0)
 
             elif sh > 0 and cur_shares > 1e-9 and typ in ("BONUS_ISSUE", "SPLIT", "STOCK_DIVIDEND"):
-                # Same-ISIN split / bonus shares: total cost stays identical, distributed over new share count
                 new_total = cur_shares + sh
                 for l in q_lots:
                     l.shares = l.shares * (new_total / cur_shares)
-                    l.cost_per_share = (
-                        (cur_cost / new_total) if cur_cost > 0 else 0.0
-                    )
+                    l.cost_per_share = (cur_cost / new_total) if cur_cost > 0 else 0.0
 
-            elif sh < 0 and typ in ("SPLIT", "MERGER", "EXCHANGE", "BONUS_ISSUE_CANCELLED", "SPLIT_CANCELLED", "STOCK_DIVIDEND_CANCELLED", "UNBUNDLING"):
+            elif sh < 0 and typ in (
+                "SPLIT", "MERGER", "EXCHANGE", "BONUS_ISSUE_CANCELLED",
+                "SPLIT_CANCELLED", "STOCK_DIVIDEND_CANCELLED", "UNBUNDLING",
+            ):
                 remove_qty = abs(sh)
                 if remove_qty >= cur_shares - 1e-6 and cur_shares > 0:
-                    # Full ISIN migration (e.g. ETF merger LU -> IE or Betsson ISIN change)
                     pending_out_cost_by_date[dt_day].append((names_by_isin.get(isin, ""), cur_cost))
                     lots_by_isin[isin].clear()
                 elif cur_shares > remove_qty > 0:
-                    # Reverse split or partial cancellation
                     new_total = cur_shares - remove_qty
                     for l in q_lots:
                         l.shares = l.shares * (new_total / cur_shares)
                         l.cost_per_share = cur_cost / new_total if new_total > 0 else 0.0
 
             elif sh > 0 and cur_shares <= 1e-9:
-                # Incoming shares on a new ISIN (from Merger, Split-ISIN change, or Spin-Off like SharkNinja)
                 transferred_cost = 0.0
                 day_pool = pending_out_cost_by_date.get(dt_day, [])
                 if day_pool:
@@ -314,7 +480,6 @@ def _import_trade_republic_transactions(
                     _Lot(shares=sh, cost_per_share=(transferred_cost / sh) if sh > 0 else 0.0)
                 )
 
-    # Persist open positions (shares > 0.0001) to local SQLite
     conn.execute("DELETE FROM holdings")
     imported_count = 0
     for isin, q_lots in lots_by_isin.items():
@@ -329,8 +494,8 @@ def _import_trade_republic_transactions(
 
         conn.execute(
             """
-            INSERT INTO holdings (isin, ticker, name, asset_class, shares, buy_in_eur, invested_eur, realized_pnl_eur, dividends_eur)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO holdings (isin, ticker, name, asset_class, shares, buy_in_eur, invested_eur, realized_pnl_eur, dividends_eur, manual_ticker)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
             """,
             (
                 isin,
@@ -354,9 +519,10 @@ def _import_holdings_snapshot(
     rows: list[dict[str, str]], headers: dict[str, str], conn: sqlite3.Connection
 ) -> dict[str, Any]:
     """Import Portfolio Performance Vermögensaufstellung CSV or simple Symbol,Shares,BuyIn CSV."""
-    sym_col = next((headers[k] for k in ("symbol", "ticker", "ticker-symbol", "isin") if k in headers), None)
+    sym_col = next((headers[k] for k in ("ticker", "ticker-symbol", "symbol", "isin") if k in headers), None)
     isin_col = next((headers[k] for k in ("isin", "wkn") if k in headers), sym_col)
     name_col = next((headers[k] for k in ("name", "wertpapier", "bezeichnung") if k in headers), sym_col)
+    type_col = next((headers[k] for k in ("asset_class", "typ", "type") if k in headers), None)
     sh_col = next((headers[k] for k in ("shares", "stück", "stueck", "anteile", "bestand", "qty") if k in headers), None)
     bi_col = next(
         (headers[k] for k in ("buy_in", "buy-in", "einstandskurs", "einstandspreis", "purchase price", "avg_price") if k in headers),
@@ -366,6 +532,7 @@ def _import_holdings_snapshot(
         (headers[k] for k in ("invested", "einstandswert", "purchase value") if k in headers),
         None,
     )
+    div_col = next((headers[k] for k in ("dividends", "dividenden") if k in headers), None)
 
     if not sym_col or not sh_col:
         raise ValueError("CSV requires at least Symbol/ISIN and Shares/Stück columns.")
@@ -385,18 +552,90 @@ def _import_holdings_snapshot(
         invested = _parse_num(r.get(inv_col)) if inv_col else round(sh * buy_in, 2)
         if buy_in <= 0 and invested > 0:
             buy_in = round(invested / sh, 4)
+        aclass = (r.get(type_col) or "STOCK").strip().upper() if type_col else "STOCK"
+        if aclass not in ("STOCK", "FUND"):
+            aclass = "FUND" if aclass == "ETF" else "STOCK"
+        divs = _parse_num(r.get(div_col)) if div_col else 0.0
 
         conn.execute(
             """
-            INSERT OR REPLACE INTO holdings (isin, ticker, name, asset_class, shares, buy_in_eur, invested_eur)
-            VALUES (?, ?, ?, 'STOCK', ?, ?, ?)
+            INSERT OR REPLACE INTO holdings (isin, ticker, name, asset_class, shares, buy_in_eur, invested_eur, dividends_eur, manual_ticker)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)
             """,
-            (raw_isin, ticker, (r.get(name_col) or raw_isin).strip(), sh, buy_in, invested),
+            (raw_isin, ticker, (r.get(name_col) or raw_isin).strip(), aclass, sh, buy_in, invested, divs),
         )
         count += 1
 
     conn.commit()
     return {"format": "portfolio_performance_snapshot", "positions_imported": count}
+
+
+def upsert_holding_manual(
+    isin_or_symbol: str,
+    ticker: str,
+    name: str,
+    shares: float,
+    buy_in_eur: float,
+    asset_class: str = "STOCK",
+    dividends_eur: float = 0.0,
+    db_path: Path | None = None,
+) -> dict[str, Any]:
+    clean_key = (isin_or_symbol or ticker).strip().upper()
+    clean_ticker = (ticker or resolve_isin_to_ticker(clean_key)).strip().upper()
+    if not clean_key or not clean_ticker or shares <= 0:
+        raise ValueError("Valid ISIN/Symbol, Yahoo Ticker, and positive shares are required.")
+    clean_ac = "FUND" if asset_class.strip().upper() in ("FUND", "ETF") else "STOCK"
+    invested = round(float(shares) * max(0.0, float(buy_in_eur)), 2)
+
+    conn = _get_conn(db_path)
+    try:
+        existing = conn.execute("SELECT realized_pnl_eur, dividends_eur FROM holdings WHERE isin = ?", (clean_key,)).fetchone()
+        realized = float(existing["realized_pnl_eur"]) if existing else 0.0
+        divs = float(dividends_eur) if dividends_eur > 0 else (float(existing["dividends_eur"]) if existing else 0.0)
+        conn.execute(
+            """
+            INSERT OR REPLACE INTO holdings
+            (isin, ticker, name, asset_class, shares, buy_in_eur, invested_eur, realized_pnl_eur, dividends_eur, manual_ticker)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+            """,
+            (clean_key, clean_ticker, (name or clean_ticker).strip(), clean_ac, float(shares), float(buy_in_eur), invested, realized, divs),
+        )
+        conn.execute("INSERT OR REPLACE INTO isin_map (isin, ticker) VALUES (?, ?)", (clean_key, clean_ticker))
+        conn.commit()
+        return {"isin": clean_key, "ticker": clean_ticker, "shares": shares, "buy_in_eur": buy_in_eur}
+    finally:
+        conn.close()
+
+
+def delete_holding(isin: str, db_path: Path | None = None) -> bool:
+    clean = isin.strip().upper()
+    conn = _get_conn(db_path)
+    try:
+        cur = conn.execute("DELETE FROM holdings WHERE UPPER(isin) = ? OR UPPER(ticker) = ?", (clean, clean))
+        conn.commit()
+        return cur.rowcount > 0
+    finally:
+        conn.close()
+
+
+def export_holdings_csv(db_path: Path | None = None) -> str:
+    """Export current local holdings as a clean Portfolio Performance compatible semicolon CSV."""
+    rows = list_holdings_raw(db_path)
+    buf = io.StringIO()
+    writer = csv.writer(buf, delimiter=";")
+    writer.writerow(["ISIN", "Ticker", "Name", "Typ", "Stück", "Einstandskurs", "Einstandswert", "Dividenden"])
+    for r in rows:
+        writer.writerow([
+            r["isin"],
+            r["ticker"],
+            r["name"],
+            "ETF" if r["asset_class"] == "FUND" else "STOCK",
+            f"{r['shares']:.4f}".rstrip("0").rstrip("."),
+            f"{r['buy_in_eur']:.4f}",
+            f"{r['invested_eur']:.2f}",
+            f"{r.get('dividends_eur', 0.0):.2f}",
+        ])
+    return buf.getvalue()
 
 
 def get_holding_for_symbol(symbol: str, db_path: Path | None = None) -> dict[str, Any] | None:
@@ -415,9 +654,7 @@ def get_holding_for_symbol(symbol: str, db_path: Path | None = None) -> dict[str
 def list_holdings_raw(db_path: Path | None = None) -> list[dict[str, Any]]:
     conn = _get_conn(db_path)
     try:
-        rows = conn.execute(
-            "SELECT * FROM holdings ORDER BY invested_eur DESC"
-        ).fetchall()
+        rows = conn.execute("SELECT * FROM holdings ORDER BY invested_eur DESC").fetchall()
         return [dict(r) for r in rows]
     finally:
         conn.close()
@@ -427,6 +664,293 @@ def clear_portfolio(db_path: Path | None = None) -> None:
     conn = _get_conn(db_path)
     try:
         conn.execute("DELETE FROM holdings")
+        conn.execute("DELETE FROM portfolio_meta")
         conn.commit()
     finally:
         conn.close()
+
+
+def _build_slices(
+    buckets: dict[str, dict[str, Any]],
+    denom_eur: float,
+    max_items: int | None = None,
+) -> list[AllocationSlice]:
+    items = sorted(buckets.values(), key=lambda b: b["value_eur"], reverse=True)
+    if max_items and len(items) > max_items:
+        head = items[: max_items - 1]
+        tail = items[max_items - 1 :]
+        other_val = round(sum(x["value_eur"] for x in tail), 2)
+        other_inv = sum(x["invested_eur"] for x in tail)
+        other_pnl = round(sum(x["pnl_eur"] for x in tail), 2)
+        other_day = round(sum(x["day_change_eur"] for x in tail), 2)
+        other_cnt = sum(x["count"] for x in tail)
+        head.append(
+            {
+                "key": "OTHER_POSITIONS",
+                "label": BilingualText(en=f"Other ({other_cnt} Pos.)", de=f"Sonstige ({other_cnt} Pos.)"),
+                "value_eur": other_val,
+                "invested_eur": other_inv,
+                "pnl_eur": other_pnl,
+                "day_change_eur": other_day,
+                "count": other_cnt,
+            }
+        )
+        items = head
+
+    slices: list[AllocationSlice] = []
+    for idx, b in enumerate(items):
+        val = round(float(b["value_eur"]), 2)
+        if val <= 0:
+            continue
+        inv = float(b["invested_eur"])
+        pnl = round(float(b["pnl_eur"]), 2)
+        pnl_p = round((pnl / inv) * 100.0, 2) if inv > 0 else 0.0
+        w_pct = round((val / denom_eur) * 100.0, 2) if denom_eur > 0 else 0.0
+        slices.append(
+            AllocationSlice(
+                key=b["key"],
+                label=b["label"],
+                value_eur=val,
+                weight_pct=w_pct,
+                pnl_eur=pnl,
+                pnl_pct=pnl_p,
+                day_change_eur=round(float(b["day_change_eur"]), 2),
+                count=int(b["count"]),
+                color=b.get("color") or PALETTE[idx % len(PALETTE)],
+            )
+        )
+    return slices
+
+
+def build_portfolio_overview(
+    db_path: Path | None = None,
+    quote_map_override: dict[str, dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """
+    Build the complete Portfolio Performance & Ghostfolio inspired Depot overview:
+    Live EUR quotes, intraday/daily P&L (€ & %), total FIFO P&L (€ & %), 4-way pie allocations,
+    tax loss-harvesting shield, and concentration diagnostics.
+    """
+    raw_list = list_holdings_raw(db_path)
+    cash_eur = get_cash_eur(db_path)
+
+    if not raw_list:
+        return {
+            "count": 0,
+            "cash_eur": cash_eur,
+            "total_wealth_eur": cash_eur,
+            "total_invested_eur": 0.0,
+            "total_market_value_eur": 0.0,
+            "total_pnl_eur": 0.0,
+            "total_pnl_pct": 0.0,
+            "day_pnl_eur": 0.0,
+            "day_pnl_pct": 0.0,
+            "total_dividends_eur": 0.0,
+            "total_realized_pnl_eur": 0.0,
+            "total_return_eur": 0.0,
+            "loss_harvest_pot_eur": 0.0,
+            "tax_shield_est_eur": 0.0,
+            "top3_concentration_pct": 0.0,
+            "mini_positions_count": 0,
+            "best_day_mover": None,
+            "worst_day_mover": None,
+            "allocations": {
+                "by_position": [],
+                "by_asset_class": [],
+                "by_sector": [],
+                "by_region": [],
+            },
+            "holdings": [],
+        }
+
+    quotes = (
+        quote_map_override
+        if quote_map_override is not None
+        else fetch_quotes_batch([h["ticker"] for h in raw_list])
+    )
+
+    enriched: list[HoldingSnapshot] = []
+    for h in raw_list:
+        sym = h["ticker"].strip().upper()
+        q = quotes.get(sym) or {}
+        cur_p_eur = float(q.get("price_eur", 0.0))
+        prev_p_eur = float(q.get("prev_close_eur", cur_p_eur))
+        day_pct = float(q.get("day_change_pct", 0.0))
+        q_ccy = str(q.get("currency", "EUR"))
+
+        sh = float(h["shares"])
+        inv_eur = round(float(h["invested_eur"]), 2)
+        is_dead = h["isin"] == "KY30744W1070" or sym == "FTCHQ"
+
+        mkt_val = round(sh * cur_p_eur, 2)
+        day_eur = round(sh * (cur_p_eur - prev_p_eur), 2) if cur_p_eur > 0 else 0.0
+
+        if cur_p_eur > 0 or is_dead:
+            pnl_e = round(mkt_val - inv_eur, 2)
+        else:
+            # If quote provider temporarily unreachable for a ticker, preserve cost basis without fake -100% loss
+            mkt_val = inv_eur
+            pnl_e = 0.0
+        pnl_p = round((pnl_e / inv_eur) * 100.0, 2) if inv_eur > 0 else 0.0
+
+        asset_type, sec_bi, reg_bi = classify_holding(
+            isin=h["isin"],
+            ticker=sym,
+            name=h["name"],
+            raw_asset_class=h["asset_class"],
+        )
+
+        badge = "HOLD"
+        if is_dead or cur_p_eur == 0:
+            badge = "UNQUOTED"
+        elif pnl_e <= -35.0 and asset_type == "STOCK":
+            badge = "LOSS_HARVEST"
+        elif abs(pnl_e) < 65.0 and mkt_val < 1500.0:
+            badge = "CLEANUP_0"
+        elif pnl_p >= 30.0 or (inv_eur == 0 and mkt_val > 200):
+            badge = "WINNER"
+
+        enriched.append(
+            HoldingSnapshot(
+                isin=h["isin"],
+                ticker=sym,
+                name=h["name"],
+                asset_class=h["asset_class"],
+                asset_type=asset_type,
+                shares=round(sh, 4),
+                buy_in_eur=round(float(h["buy_in_eur"]), 2),
+                invested_eur=inv_eur,
+                current_price_eur=round(cur_p_eur, 2),
+                prev_close_eur=round(prev_p_eur, 2),
+                market_value_eur=mkt_val,
+                day_change_eur=day_eur,
+                day_change_pct=round(day_pct, 2),
+                pnl_eur=pnl_e,
+                pnl_pct=pnl_p,
+                realized_pnl_eur=round(float(h.get("realized_pnl_eur", 0.0)), 2),
+                dividends_eur=round(float(h.get("dividends_eur", 0.0)), 2),
+                quote_currency=q_ccy,
+                sector=sec_bi,
+                region=reg_bi,
+                signal_badge=badge,
+            )
+        )
+
+    tot_mkt = round(sum(x.market_value_eur for x in enriched), 2)
+    tot_inv = round(sum(x.invested_eur for x in enriched), 2)
+    tot_wealth = round(tot_mkt + cash_eur, 2)
+
+    for x in enriched:
+        x.weight_pct = round((x.market_value_eur / tot_mkt) * 100.0, 2) if tot_mkt > 0 else 0.0
+        if x.weight_pct >= 12.0 and x.asset_type == "STOCK":
+            x.signal_badge = "CLUSTER_RISK"
+
+    enriched.sort(key=lambda x: x.market_value_eur, reverse=True)
+
+    tot_pnl = round(tot_mkt - tot_inv, 2)
+    tot_pnl_pct = round((tot_pnl / tot_inv) * 100.0, 2) if tot_inv > 0 else 0.0
+
+    day_pnl = round(sum(x.day_change_eur for x in enriched), 2)
+    prev_tot_mkt = tot_mkt - day_pnl
+    day_pnl_pct = round((day_pnl / prev_tot_mkt) * 100.0, 2) if prev_tot_mkt > 0 else 0.0
+
+    tot_div = round(sum(x.dividends_eur for x in enriched), 2)
+    tot_realized = round(sum(x.realized_pnl_eur for x in enriched), 2)
+    tot_return = round(tot_pnl + tot_div + tot_realized, 2)
+
+    loss_pot = round(sum(x.pnl_eur for x in enriched if x.pnl_eur < 0 and x.asset_type == "STOCK"), 2)
+    tax_shield = round(abs(loss_pot) * 0.26375, 2)
+
+    top3_pct = round(sum(x.weight_pct for x in enriched[:3]), 1)
+    mini_cnt = sum(1 for x in enriched if 0 < x.weight_pct < 1.0)
+
+    quoted_items = [x for x in enriched if x.current_price_eur > 0]
+    best_day = max(quoted_items, key=lambda x: x.day_change_eur) if quoted_items else None
+    worst_day = min(quoted_items, key=lambda x: x.day_change_eur) if quoted_items else None
+
+    # Build 4-way allocations (denominator = total wealth incl. cash when cash > 0, else tot_mkt)
+    alloc_denom = tot_wealth if cash_eur > 0 else tot_mkt
+
+    pos_buckets: dict[str, dict[str, Any]] = {}
+    cls_buckets: dict[str, dict[str, Any]] = {}
+    sec_buckets: dict[str, dict[str, Any]] = {}
+    reg_buckets: dict[str, dict[str, Any]] = {}
+
+    cls_label_map = {
+        "STOCK": BilingualText(en="Individual Stocks", de="Einzelaktien"),
+        "ETF": BilingualText(en="ETFs & Index Funds", de="ETFs & Indexfonds"),
+        "COMMODITY": BilingualText(en="Gold & Commodities", de="Gold & Rohstoffe"),
+    }
+
+    def _acc(d: dict[str, dict[str, Any]], key: str, label: BilingualText, item: HoldingSnapshot) -> None:
+        if key not in d:
+            d[key] = {
+                "key": key,
+                "label": label,
+                "value_eur": 0.0,
+                "invested_eur": 0.0,
+                "pnl_eur": 0.0,
+                "day_change_eur": 0.0,
+                "count": 0,
+            }
+        d[key]["value_eur"] += item.market_value_eur
+        d[key]["invested_eur"] += item.invested_eur
+        d[key]["pnl_eur"] += item.pnl_eur
+        d[key]["day_change_eur"] += item.day_change_eur
+        d[key]["count"] += 1
+
+    for x in enriched:
+        if x.market_value_eur <= 0:
+            continue
+        _acc(pos_buckets, x.ticker, BilingualText(en=f"{x.name} ({x.ticker})", de=f"{x.name} ({x.ticker})"), x)
+        _acc(cls_buckets, x.asset_type, cls_label_map[x.asset_type], x)
+        _acc(sec_buckets, x.sector.en, x.sector, x)
+        _acc(reg_buckets, x.region.en, x.region, x)
+
+    if cash_eur > 0:
+        cash_lbl = BilingualText(en="Cash Reserve (EUR)", de="Cash-Bestand (EUR)")
+        for target_d in (pos_buckets, cls_buckets, sec_buckets, reg_buckets):
+            target_d["CASH"] = {
+                "key": "CASH",
+                "label": cash_lbl,
+                "value_eur": cash_eur,
+                "invested_eur": cash_eur,
+                "pnl_eur": 0.0,
+                "day_change_eur": 0.0,
+                "count": 1,
+                "color": "#475569",
+            }
+
+    return {
+        "count": len(enriched),
+        "cash_eur": cash_eur,
+        "total_wealth_eur": tot_wealth,
+        "total_invested_eur": tot_inv,
+        "total_market_value_eur": tot_mkt,
+        "total_pnl_eur": tot_pnl,
+        "total_pnl_pct": tot_pnl_pct,
+        "day_pnl_eur": day_pnl,
+        "day_pnl_pct": day_pnl_pct,
+        "total_dividends_eur": tot_div,
+        "total_realized_pnl_eur": tot_realized,
+        "total_return_eur": tot_return,
+        "loss_harvest_pot_eur": loss_pot,
+        "tax_shield_est_eur": tax_shield,
+        "top3_concentration_pct": top3_pct,
+        "mini_positions_count": mini_cnt,
+        "best_day_mover": (
+            {"ticker": best_day.ticker, "name": best_day.name, "day_change_eur": best_day.day_change_eur, "day_change_pct": best_day.day_change_pct}
+            if best_day else None
+        ),
+        "worst_day_mover": (
+            {"ticker": worst_day.ticker, "name": worst_day.name, "day_change_eur": worst_day.day_change_eur, "day_change_pct": worst_day.day_change_pct}
+            if worst_day else None
+        ),
+        "allocations": {
+            "by_position": [s.model_dump() for s in _build_slices(pos_buckets, alloc_denom, max_items=11)],
+            "by_asset_class": [s.model_dump() for s in _build_slices(cls_buckets, alloc_denom)],
+            "by_sector": [s.model_dump() for s in _build_slices(sec_buckets, alloc_denom)],
+            "by_region": [s.model_dump() for s in _build_slices(reg_buckets, alloc_denom)],
+        },
+        "holdings": [x.model_dump() for x in enriched],
+    }

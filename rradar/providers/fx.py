@@ -19,6 +19,7 @@ _FALLBACK_TO_EUR: dict[str, float] = {
     "GBP": 1.1950,
     "GBX": 0.01195,
     "JPY": 0.0062,
+    "KRW": 0.00068,
     "CAD": 0.6650,
     "AUD": 0.6000,
 }

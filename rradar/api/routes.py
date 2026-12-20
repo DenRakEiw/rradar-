@@ -41,17 +41,22 @@ from rradar.models import (
     TickerAnalysis,
 )
 from rradar.portfolio import (
+    build_portfolio_overview,
     clear_portfolio,
+    delete_holding,
+    export_holdings_csv,
     get_holding_for_symbol,
     import_csv_to_sqlite,
     list_holdings_raw,
+    set_cash_eur,
+    upsert_holding_manual,
 )
 from rradar.providers.alpaca_paper import (
     is_alpaca_configured,
     submit_alpaca_bracket_order,
 )
 from rradar.providers.fx import get_fx_rate_to_eur
-from rradar.providers.market_data import fetch_ohlcv
+from rradar.providers.market_data import fetch_ohlcv, fetch_portfolio_history_curve
 from rradar.providers.news_earnings import fetch_earnings_and_news
 
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
@@ -595,86 +600,63 @@ def api_paper_order(req: PaperOrderRequest) -> dict[str, Any]:
 
 @app.get("/api/portfolio")
 def api_get_portfolio() -> dict[str, Any]:
+    return build_portfolio_overview()
+
+
+@app.get("/api/portfolio/history")
+def api_get_portfolio_history(
+    period: str = Query("1y", description="1m, 3m, 6m, 1y, or 3y"),
+    benchmark: str = Query("SPPW.DE", description="Benchmark ticker, e.g. SPPW.DE, SXR8.DE, SXRV.DE"),
+) -> dict[str, Any]:
     raw_list = list_holdings_raw()
-    if not raw_list:
-        return {
-            "count": 0,
-            "total_invested_eur": 0.0,
-            "total_market_value_eur": 0.0,
-            "total_pnl_eur": 0.0,
-            "total_pnl_pct": 0.0,
-            "loss_harvest_pot_eur": 0.0,
-            "total_dividends_eur": 0.0,
-            "holdings": [],
-        }
+    ov = build_portfolio_overview() if raw_list else None
+    mkt_eur = ov["total_market_value_eur"] if ov else None
+    return fetch_portfolio_history_curve(
+        holdings=raw_list,
+        period=period,
+        benchmark=benchmark,
+        current_total_mkt_eur=mkt_eur,
+    )
 
-    def _enrich(h: dict[str, Any]) -> HoldingSnapshot:
-        cur_p_eur = 0.0
-        if h["isin"] != "KY30744W1070":  # Skip known dead/non-tradable Farfetch
-            try:
-                df_h, meta_h = fetch_ohlcv(h["ticker"], timeframe="1d", period_override="1mo")
-                last_c = float(df_h["Close"].iloc[-1])
-                fx = get_fx_rate_to_eur(meta_h["currency"])
-                cur_p_eur = round(last_c * fx, 4)
-            except Exception:
-                cur_p_eur = 0.0
 
-        mkt_val = round(h["shares"] * cur_p_eur, 2)
-        pnl_e = round(mkt_val - h["invested_eur"], 2) if cur_p_eur > 0 or h["isin"] == "KY30744W1070" else 0.0
-        pnl_p = round((pnl_e / h["invested_eur"]) * 100.0, 2) if h["invested_eur"] > 0 else 0.0
+@app.patch("/api/portfolio/cash")
+def api_set_portfolio_cash(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    cash_val = float(body.get("cash_eur", 0.0))
+    saved = set_cash_eur(cash_val)
+    return {"ok": True, "cash_eur": saved}
 
-        badge = "HOLD"
-        if h["isin"] == "KY30744W1070" or (cur_p_eur == 0 and h["invested_eur"] > 0):
-            badge = "UNQUOTED"
-        elif pnl_e <= -35.0:
-            badge = "LOSS_HARVEST"
-        elif abs(pnl_e) < 60.0 and mkt_val < 1500.0:
-            badge = "CLEANUP_0"
-        elif pnl_p >= 30.0:
-            badge = "WINNER"
 
-        return HoldingSnapshot(
-            isin=h["isin"],
-            ticker=h["ticker"],
-            name=h["name"],
-            asset_class=h["asset_class"],
-            shares=round(h["shares"], 4),
-            buy_in_eur=round(h["buy_in_eur"], 2),
-            invested_eur=round(h["invested_eur"], 2),
-            current_price_eur=round(cur_p_eur, 2),
-            market_value_eur=mkt_val,
-            pnl_eur=pnl_e,
-            pnl_pct=pnl_p,
-            dividends_eur=round(h.get("dividends_eur", 0.0), 2),
-            signal_badge=badge,
+@app.post("/api/portfolio/holding")
+def api_upsert_portfolio_holding(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    try:
+        res = upsert_holding_manual(
+            isin_or_symbol=str(body.get("isin") or body.get("ticker") or ""),
+            ticker=str(body.get("ticker") or ""),
+            name=str(body.get("name") or ""),
+            shares=float(body.get("shares", 0)),
+            buy_in_eur=float(body.get("buy_in_eur", 0)),
+            asset_class=str(body.get("asset_class") or "STOCK"),
+            dividends_eur=float(body.get("dividends_eur", 0)),
         )
+        return {"ok": True, **res}
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-    with ThreadPoolExecutor(max_workers=8) as pool:
-        enriched = list(pool.map(_enrich, raw_list))
 
-    tot_mkt = round(sum(x.market_value_eur for x in enriched), 2)
-    tot_inv = round(sum(x.invested_eur for x in enriched), 2)
-    for x in enriched:
-        x.weight_pct = round((x.market_value_eur / tot_mkt) * 100.0, 2) if tot_mkt > 0 else 0.0
-        if x.weight_pct >= 12.0:
-            x.signal_badge = "CLUSTER_RISK"
+@app.delete("/api/portfolio/holding/{isin}")
+def api_delete_portfolio_holding(isin: str) -> dict[str, Any]:
+    removed = delete_holding(isin)
+    return {"ok": True, "removed": removed}
 
-    enriched.sort(key=lambda x: x.market_value_eur, reverse=True)
-    tot_pnl = round(tot_mkt - tot_inv, 2)
-    tot_pnl_pct = round((tot_pnl / tot_inv) * 100.0, 2) if tot_inv > 0 else 0.0
-    loss_pot = round(sum(x.pnl_eur for x in enriched if x.pnl_eur < 0 and x.asset_class == "STOCK"), 2)
-    tot_div = round(sum(x.dividends_eur for x in enriched), 2)
 
-    return {
-        "count": len(enriched),
-        "total_invested_eur": tot_inv,
-        "total_market_value_eur": tot_mkt,
-        "total_pnl_eur": tot_pnl,
-        "total_pnl_pct": tot_pnl_pct,
-        "loss_harvest_pot_eur": loss_pot,
-        "total_dividends_eur": tot_div,
-        "holdings": [x.model_dump() for x in enriched],
-    }
+@app.get("/api/portfolio/export.csv")
+def api_export_portfolio_csv() -> Response:
+    csv_data = export_holdings_csv()
+    return Response(
+        content=csv_data,
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="rradar_portfolio_export.csv"'},
+    )
 
 
 @app.post("/api/portfolio/import")

@@ -3,16 +3,28 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>rradar — Buy-Zone, CRV, Fibonacci, Portfolio & MCP Radar</title>
+  <title>rradar — Buy-Zone, CRV, Portfolio Performance & MCP Radar</title>
   <link rel="stylesheet" href="/static/styles.css" />
   <script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
 </head>
 <body>
   <header class="topbar">
-    <div class="brand">
-      <div class="logo-dot"></div>
-      <span class="brand-name">rradar</span>
-      <span class="brand-tag" data-i18n="subtitle">Buy-Zone, CRV & Chart Radar</span>
+    <div class="brand-and-nav">
+      <div class="brand">
+        <div class="logo-dot"></div>
+        <span class="brand-name">rradar</span>
+      </div>
+
+      <!-- PRIMARY WORKSPACE SWITCHER: CHART RADAR vs. FULL DEPOT DASHBOARD -->
+      <div class="view-switch" id="viewSwitch">
+        <button class="view-btn active" data-view="radar">
+          📈 <span data-i18n="navRadar">Chart & CRV Radar</span>
+        </button>
+        <button class="view-btn" data-view="depot">
+          💼 <span data-i18n="navDepot">Depotübersicht</span>
+          <span id="navDepotCount" class="nav-count-badge">0</span>
+        </button>
+      </div>
     </div>
 
     <div class="topbar-controls">
@@ -43,7 +55,10 @@
     </div>
   </header>
 
-  <main class="workspace">
+  <!-- ========================================================================
+       VIEW 1: TRADINGVIEW CHART, BUY-ZONE SCANNER & CRV TICKET WORKSPACE
+       ======================================================================== -->
+  <main id="radarWorkspace" class="workspace">
     <!-- LEFT PANEL: WATCHLIST BUY-ZONE SCANNER -->
     <aside class="panel panel-left">
       <div class="panel-header">
@@ -113,7 +128,7 @@
       <!-- BOTTOM TABS -->
       <div class="bottom-drawer">
         <div class="tab-bar">
-          <button class="tab-btn active" data-tab="tabPortfolio" data-i18n="tabPortfolio">Portfolio & Buy-Ins (SQLite)</button>
+          <button class="tab-btn active" data-tab="tabPortfolio" data-i18n="tabPortfolio">Portfolio Quick-List</button>
           <button class="tab-btn" data-tab="tabGuardrails" data-i18n="tabRiskAi">AI Buy-Zone Check (OpenRouter)</button>
           <button class="tab-btn" data-tab="tabSRMatrix" data-i18n="tabSRMatrix">Support & Resistance Matrix</button>
           <button class="tab-btn" data-tab="tabBacktest" data-i18n="tabBacktest">Walk-Forward Backtest</button>
@@ -121,10 +136,13 @@
           <button class="tab-btn" data-tab="tabNews" data-i18n="tabNews">News</button>
         </div>
 
-        <!-- TAB 0: LOCAL SQLITE PORTFOLIO & CSV IMPORTER -->
+        <!-- TAB 0: QUICK PORTFOLIO MINI-VIEW -->
         <div id="tabPortfolio" class="tab-pane active">
           <div class="pf-toolbar">
             <div class="pf-actions">
+              <button id="btnOpenFullDepot" class="btn btn-xs btn-accent">
+                💼 <span data-i18n="openFullDepotBtn">Open Full Depot Dashboard</span>
+              </button>
               <label class="btn btn-xs btn-primary" style="cursor:pointer;">
                 📂 <span data-i18n="importCsvBtn">Import TR / PP CSV</span>
                 <input id="csvFileInput" type="file" accept=".csv" class="hidden" />
@@ -143,10 +161,10 @@
                   <th data-i18n="pfColShares">Shares</th>
                   <th data-i18n="pfColBuyIn">FIFO Buy-In</th>
                   <th data-i18n="pfColPrice">Live (€)</th>
+                  <th data-i18n="pfColDay">Day (€ / %)</th>
                   <th data-i18n="pfColValue">Value (€)</th>
-                  <th data-i18n="pfColPnl">P&amp;L (€ / %)</th>
+                  <th data-i18n="pfColPnl">Total (€ / %)</th>
                   <th data-i18n="pfColWeight">Weight</th>
-                  <th data-i18n="pfColStatus">Tax / Risk Tag</th>
                 </tr>
               </thead>
               <tbody id="pfTableBody">
@@ -383,6 +401,196 @@
         Open-source quantitative research tool — not financial advice. Local SQLite portfolio is gitignored.
       </p>
     </aside>
+  </main>
+
+  <!-- ========================================================================
+       VIEW 2: FULL-SCREEN DEPOT DASHBOARD (PORTFOLIO PERFORMANCE & GHOSTFOLIO)
+       ======================================================================== -->
+  <main id="depotWorkspace" class="depot-workspace hidden">
+    <!-- TOP BAR: TITLE & ACTIONS -->
+    <div class="depot-header-bar">
+      <div>
+        <h1 class="depot-title" data-i18n="depotHeroTitle">Depot &amp; Wealth Command Center</h1>
+        <p class="muted" data-i18n="depotHeroSub">100% local SQLite database (gitignored) · Live EUR conversion · FIFO Buy-In &amp; Tax Simulator</p>
+      </div>
+      <div class="depot-actions-row">
+        <label class="btn btn-sm btn-primary" style="cursor:pointer;">
+          📂 <span data-i18n="importCsvBtn">Import TR / PP CSV</span>
+          <input id="csvFileInputDepot" type="file" accept=".csv" class="hidden" />
+        </label>
+        <button id="btnToggleAddModal" class="btn btn-sm btn-ghost">
+          ➕ <span data-i18n="btnAddEditPos">Position / Cash</span>
+        </button>
+        <a href="/api/portfolio/export.csv" class="btn btn-sm btn-ghost" style="text-decoration:none;">
+          ⬇️ <span data-i18n="btnExportCsv">PP-CSV Export</span>
+        </a>
+        <button id="btnDepotToRadar" class="btn btn-sm btn-accent">
+          🎯 <span data-i18n="scanPfBtn">Send Top Holdings to Radar</span>
+        </button>
+        <button id="btnDepotRefresh" class="btn btn-sm btn-ghost">↻ <span data-i18n="btnRefreshQuotes">Refresh</span></button>
+      </div>
+    </div>
+
+    <!-- COLLAPSIBLE MANUAL ADD / EDIT & CASH FORM -->
+    <div id="depotEditDrawer" class="depot-edit-drawer hidden">
+      <div class="depot-edit-grid">
+        <div>
+          <label class="field-label">ISIN / ID</label>
+          <input id="edIsin" type="text" class="input" placeholder="US67066G1040 or NVDA" />
+        </div>
+        <div>
+          <label class="field-label">Yahoo Ticker</label>
+          <input id="edTicker" type="text" class="input" placeholder="NVDA / SPPW.DE / 9880.HK" />
+        </div>
+        <div>
+          <label class="field-label" data-i18n="pfColAsset">Name</label>
+          <input id="edName" type="text" class="input" placeholder="NVIDIA Corp." />
+        </div>
+        <div>
+          <label class="field-label" data-i18n="pfColShares">Shares</label>
+          <input id="edShares" type="number" step="0.0001" class="input" placeholder="10" />
+        </div>
+        <div>
+          <label class="field-label" data-i18n="pfColBuyIn">Buy-In (€)</label>
+          <input id="edBuyIn" type="number" step="0.01" class="input" placeholder="135.50" />
+        </div>
+        <div>
+          <label class="field-label">Type</label>
+          <select id="edType" class="input">
+            <option value="STOCK">STOCK</option>
+            <option value="ETF">ETF / FUND</option>
+          </select>
+        </div>
+        <div class="depot-edit-btns">
+          <button id="btnSaveHolding" class="btn btn-sm btn-primary" data-i18n="btnSavePos">Save Position</button>
+        </div>
+      </div>
+
+      <div class="depot-cash-edit">
+        <label class="field-label" data-i18n="lblCashReserve">Broker Cash Reserve (€)</label>
+        <div style="display:flex;gap:6px;">
+          <input id="edCashEur" type="number" step="10" class="input" style="width:140px;" placeholder="2500.00" />
+          <button id="btnSaveCash" class="btn btn-sm btn-primary" data-i18n="btnSaveCash">Save Cash</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 6 HERO KPI CARDS -->
+    <section class="depot-kpi-grid" id="depotKpiGrid"></section>
+
+    <!-- 3-PANEL VISUAL ANALYTICS: 1) DONUT PIE CHART  2) BENCHMARK EQUITY CURVE  3) SQUARIFIED TREEMAP -->
+    <section class="depot-visual-grid">
+      <!-- CARD 1: 4-MODE INTERACTIVE DONUT / PIE CHART -->
+      <div class="depot-card">
+        <div class="depot-card-header">
+          <h3 data-i18n="pieCardTitle">Allocation Pie Chart</h3>
+          <div class="mini-seg-group" id="pieModeGroup">
+            <button class="mini-seg active" data-piemode="by_position" data-i18n="piePositions">Positions</button>
+            <button class="mini-seg" data-piemode="by_asset_class" data-i18n="pieClasses">Classes</button>
+            <button class="mini-seg" data-piemode="by_sector" data-i18n="pieSectors">Sectors</button>
+            <button class="mini-seg" data-piemode="by_region" data-i18n="pieRegions">Regions</button>
+          </div>
+        </div>
+        <div class="pie-layout">
+          <div class="pie-svg-wrap">
+            <svg id="depotPieSvg" viewBox="0 0 220 220" class="pie-svg"></svg>
+            <div class="pie-center-info" id="pieCenterInfo">
+              <span class="pie-center-lbl">--</span>
+              <strong class="pie-center-val">-- €</strong>
+              <span class="pie-center-sub">--%</span>
+            </div>
+          </div>
+          <div class="pie-legend" id="depotPieLegend"></div>
+        </div>
+      </div>
+
+      <!-- CARD 2: HISTORICAL PORTFOLIO VALUE & RETURN CURVE vs. MSCI WORLD -->
+      <div class="depot-card">
+        <div class="depot-card-header">
+          <h3 data-i18n="curveCardTitle">Performance vs. Benchmark</h3>
+          <div class="curve-controls">
+            <div class="mini-seg-group" id="curvePeriodGroup">
+              <button class="mini-seg" data-cperiod="1m">1M</button>
+              <button class="mini-seg" data-cperiod="3m">3M</button>
+              <button class="mini-seg" data-cperiod="6m">6M</button>
+              <button class="mini-seg active" data-cperiod="1y">1Y</button>
+              <button class="mini-seg" data-cperiod="3y">3Y</button>
+            </div>
+            <select id="curveBenchSelect" class="input input-xs">
+              <option value="SPPW.DE">vs. MSCI World (€)</option>
+              <option value="SXR8.DE">vs. S&amp;P 500 (€)</option>
+              <option value="SXRV.DE">vs. NASDAQ 100 (€)</option>
+            </select>
+            <div class="mini-seg-group" id="curveUnitGroup">
+              <button class="mini-seg active" data-cunit="pct">%</button>
+              <button class="mini-seg" data-cunit="eur">€</button>
+            </div>
+          </div>
+        </div>
+        <div id="curveStatsBar" class="curve-stats-bar"></div>
+        <div id="depotCurveChart" class="depot-curve-chart"></div>
+      </div>
+
+      <!-- CARD 3: PORTFOLIO PERFORMANCE SQUARIFIED TREEMAP HEATMAP -->
+      <div class="depot-card">
+        <div class="depot-card-header">
+          <h3 data-i18n="heatmapCardTitle">Holdings Heatmap (Size = €)</h3>
+          <div class="mini-seg-group" id="heatmapModeGroup">
+            <button class="mini-seg active" data-hmode="day" data-i18n="hmToday">Day %</button>
+            <button class="mini-seg" data-hmode="total" data-i18n="hmTotal">Total %</button>
+          </div>
+        </div>
+        <div id="depotTreemap" class="depot-treemap"></div>
+      </div>
+    </section>
+
+    <!-- RESTRUCTURING & GERMAN ABGELTUNGSTEUER SIMULATOR BAR -->
+    <section class="depot-sim-bar" id="depotSimBar">
+      <div class="sim-presets">
+        <span class="sim-title">🧪 <strong data-i18n="simTitle">Tax &amp; Sell Simulator:</strong></span>
+        <button id="btnSimLosses" class="btn btn-xs btn-ghost" data-i18n="simSelectLosses">🔴 Select Red Stocks</button>
+        <button id="btnSimMinis" class="btn btn-xs btn-ghost" data-i18n="simSelectMinis">🧹 Select Minis (&lt; 1,500 €)</button>
+        <button id="btnSimClear" class="btn btn-xs btn-ghost" data-i18n="simClear">✖ Reset</button>
+      </div>
+      <div id="simReadout" class="sim-readout"></div>
+    </section>
+
+    <!-- FULL HOLDINGS TABLE (VERMÖGENSAUFSTELLUNG) -->
+    <section class="depot-table-card">
+      <div class="depot-table-toolbar">
+        <div class="filter-pills" id="depotFilterPills">
+          <button class="filter-pill active" data-pfilter="ALL" data-i18n="fltAll">All</button>
+          <button class="filter-pill" data-pfilter="STOCK" data-i18n="fltStocks">Stocks</button>
+          <button class="filter-pill" data-pfilter="ETF_GOLD" data-i18n="fltEtfGold">ETFs &amp; Gold</button>
+          <button class="filter-pill" data-pfilter="WINNERS" data-i18n="fltWinners">🟢 Winners</button>
+          <button class="filter-pill" data-pfilter="LOSSES" data-i18n="fltLosses">🔴 Loss-Harvest</button>
+          <button class="filter-pill" data-pfilter="MINIS" data-i18n="fltMinis">🧹 Minis (&lt; 1,500 €)</button>
+        </div>
+        <div class="depot-search-wrap">
+          <input id="depotSearchInput" type="text" class="input" placeholder="Search Name, Ticker, ISIN, Sector..." />
+        </div>
+      </div>
+
+      <div class="depot-full-table-wrap">
+        <table class="depot-table">
+          <thead>
+            <tr>
+              <th style="width:32px;"><input type="checkbox" id="chkSimAll" title="Select all visible" /></th>
+              <th class="sortable" data-sort="name"><span data-i18n="pfColAsset">Security</span> <span class="sort-ind"></span></th>
+              <th class="sortable num" data-sort="shares"><span data-i18n="pfColShares">Shares</span> <span class="sort-ind"></span></th>
+              <th class="sortable num" data-sort="buy_in_eur"><span data-i18n="pfColBuyIn">Buy-In (€)</span> <span class="sort-ind"></span></th>
+              <th class="sortable num" data-sort="current_price_eur"><span data-i18n="pfColPrice">Price (€)</span> <span class="sort-ind"></span></th>
+              <th class="sortable num" data-sort="day_change_eur"><span data-i18n="pfColDay">Day Change</span> <span class="sort-ind"></span></th>
+              <th class="sortable num active-sort" data-sort="market_value_eur"><span data-i18n="pfColValue">Value &amp; Weight</span> <span class="sort-ind">▼</span></th>
+              <th class="sortable num" data-sort="pnl_eur"><span data-i18n="pfColPnl">Total Change</span> <span class="sort-ind"></span></th>
+              <th class="sortable num" data-sort="dividends_eur"><span data-i18n="pfColDiv">Dividends</span> <span class="sort-ind"></span></th>
+              <th data-i18n="pfColActions">Signal &amp; Actions</th>
+            </tr>
+          </thead>
+          <tbody id="depotFullTableBody"></tbody>
+        </table>
+      </div>
+    </section>
   </main>
 
   <script src="/static/app.js"></script>

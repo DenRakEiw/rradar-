@@ -128,6 +128,17 @@ MCP_TOOLS: list[dict[str, Any]] = [
             "required": ["symbol"],
         },
     },
+    {
+        "name": "rradar_get_portfolio_overview",
+        "description": (
+            "Read the user's local gitignored SQLite portfolio overview (FIFO Buy-In, live EUR price, "
+            "daily & total P&L, sector/region allocation, cluster risk, and German loss-harvesting pot)."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {},
+        },
+    },
 ]
 
 MCP_RESOURCES: list[dict[str, Any]] = [
@@ -228,6 +239,11 @@ def execute_mcp_tool(name: str, arguments: dict[str, Any] | None = None) -> dict
             "guardrails": [g.model_dump() for g in analysis.guardrails],
             "headlines": [h.model_dump() for h in analysis.headlines],
         }
+
+    if name == "rradar_get_portfolio_overview":
+        from rradar.portfolio import build_portfolio_overview
+
+        return build_portfolio_overview()
 
     raise ValueError(f"Unknown MCP tool: '{name}'")
 

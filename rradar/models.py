@@ -80,16 +80,40 @@ class HoldingSnapshot(BaseModel):
     ticker: str
     name: str
     asset_class: str = "STOCK"
+    asset_type: Literal["STOCK", "ETF", "COMMODITY"] = "STOCK"
     shares: float
     buy_in_eur: float
     invested_eur: float
     current_price_eur: float = 0.0
+    prev_close_eur: float = 0.0
     market_value_eur: float = 0.0
+    day_change_eur: float = 0.0
+    day_change_pct: float = 0.0
     pnl_eur: float = 0.0
     pnl_pct: float = 0.0
+    realized_pnl_eur: float = 0.0
     weight_pct: float = 0.0
     dividends_eur: float = 0.0
+    quote_currency: str = "EUR"
+    sector: BilingualText = Field(
+        default_factory=lambda: BilingualText(en="Other Equities", de="Sonstige Aktien")
+    )
+    region: BilingualText = Field(
+        default_factory=lambda: BilingualText(en="Global", de="Global")
+    )
     signal_badge: str = "HOLD"
+
+
+class AllocationSlice(BaseModel):
+    key: str
+    label: BilingualText
+    value_eur: float
+    weight_pct: float
+    pnl_eur: float = 0.0
+    pnl_pct: float = 0.0
+    day_change_eur: float = 0.0
+    count: int = 1
+    color: str = "#3b82f6"
 
 
 class BuyZone(BaseModel):
