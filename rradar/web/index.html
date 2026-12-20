@@ -105,8 +105,9 @@
         </div>
 
         <div class="chart-toggles">
+          <label class="toggle-chip"><input type="checkbox" id="chkZones" checked /> <span data-i18n="srZones">Zone Boxes</span></label>
+          <label class="toggle-chip"><input type="checkbox" id="chkCrvBox" checked /> <span data-i18n="crvBoxToggle">CRV Box</span></label>
           <label class="toggle-chip"><input type="checkbox" id="chkEma" checked /> <span>EMA</span></label>
-          <label class="toggle-chip"><input type="checkbox" id="chkZones" checked /> <span data-i18n="srZones">S/R</span></label>
           <label class="toggle-chip"><input type="checkbox" id="chkTrend" checked /> <span data-i18n="trendToggle">Trend</span></label>
           <label class="toggle-chip"><input type="checkbox" id="chkFib" /> <span>Auto-Fibs</span></label>
           <button id="btnMeasure" class="btn btn-xs btn-ghost measure-btn" title="Click 2 points on chart (or Shift+Click) to measure % & bars">
@@ -117,6 +118,8 @@
 
       <div class="chart-stage" id="chartStage">
         <div id="tvChart" class="tv-chart"></div>
+        <!-- 2D SUPPLY / DEMAND ZONE BOXES & TRADINGVIEW CRV POSITION BOX -->
+        <svg id="zonesSvg" class="zones-svg"></svg>
         <!-- INTERACTIVE % RULER OVERLAY -->
         <svg id="rulerSvg" class="ruler-svg hidden">
           <rect id="rulerRect" x="0" y="0" width="0" height="0" rx="3" />
@@ -126,7 +129,7 @@
       </div>
 
       <!-- BOTTOM TABS -->
-      <div class="bottom-drawer">
+      <div class="bottom-drawer" id="bottomDrawer">
         <div class="tab-bar">
           <button class="tab-btn active" data-tab="tabPortfolio" data-i18n="tabPortfolio">Portfolio Quick-List</button>
           <button class="tab-btn" data-tab="tabGuardrails" data-i18n="tabRiskAi">AI Buy-Zone Check (OpenRouter)</button>
@@ -134,6 +137,7 @@
           <button class="tab-btn" data-tab="tabBacktest" data-i18n="tabBacktest">Walk-Forward Backtest</button>
           <button class="tab-btn" data-tab="tabMcp" data-i18n="tabMcp">MCP Server</button>
           <button class="tab-btn" data-tab="tabNews" data-i18n="tabNews">News</button>
+          <button id="btnToggleDrawer" class="drawer-toggle-btn" title="Collapse / Expand Drawer">▾</button>
         </div>
 
         <!-- TAB 0: QUICK PORTFOLIO MINI-VIEW -->

@@ -52,7 +52,11 @@ const I18N = {
     presetLabel: "Preset Universe",
     customTickersLabel: "Tickers (e.g. NVDA, SYM, 9880.HK, HOT.DE)",
     loadingScan: "Scanning potential buy zones...",
-    srZones: "S/R",
+    srZones: "Zone Boxes",
+    crvBoxToggle: "CRV Box",
+    sellZoneWord: "SELL ZONE",
+    buyZoneWord: "BUY ZONE",
+    supZoneWord: "SUPPORT ZONE",
     trendToggle: "Trend",
     measureBtn: "Measure %",
     tabPortfolio: "Portfolio Quick-List",
@@ -187,7 +191,11 @@ const I18N = {
     presetLabel: "Preset-Auswahl",
     customTickersLabel: "Ticker (z. B. NVDA, SYM, 9880.HK, HOT.DE)",
     loadingScan: "Scanne potentielle Kaufzonen...",
-    srZones: "S/R",
+    srZones: "Zonen-Boxen",
+    crvBoxToggle: "CRV-Box",
+    sellZoneWord: "VERKAUFSZONE",
+    buyZoneWord: "KAUFZONE",
+    supZoneWord: "SUPPORT-ZONE",
     trendToggle: "Trendkanal",
     measureBtn: "Messen %",
     tabPortfolio: "Depot-Schnellliste",
@@ -1119,7 +1127,7 @@ function initCharts() {
     grid: { vertLines: { color: "#172033" }, horzLines: { color: "#172033" } },
     crosshair: { mode: LightweightCharts.CrosshairMode.Normal },
     rightPriceScale: { borderColor: "#243147" },
-    timeScale: { borderColor: "#243147", timeVisible: true },
+    timeScale: { borderColor: "#243147", timeVisible: true, rightOffset: 18 },
   });
 
   candleSeries = mainChart.addCandlestickSeries({
@@ -1206,8 +1214,260 @@ function initCharts() {
     if (container.clientWidth > 0 && container.clientHeight > 0) {
       mainChart.applyOptions({ width: container.clientWidth, height: container.clientHeight });
       clearRuler();
+      scheduleZoneBoxesRedraw();
     }
   }).observe(container);
+
+  mainChart.timeScale().subscribeVisibleLogicalRangeChange(() => {
+    scheduleZoneBoxesRedraw();
+  });
+  container.addEventListener("wheel", () => scheduleZoneBoxesRedraw(), { passive: true });
+  container.addEventListener("pointermove", (e) => {
+    if (e.buttons) scheduleZoneBoxesRedraw();
+  });
+}
+
+let _zoneRafPending = false;
+function scheduleZoneBoxesRedraw() {
+  if (_zoneRafPending) return;
+  _zoneRafPending = true;
+  requestAnimationFrame(() => {
+    _zoneRafPending = false;
+    renderZoneBoxesSvg();
+  });
+}
+
+function timeToLogicalIndex(targetTime, candles) {
+  if (!candles || !candles.length) return 0;
+  if (targetTime === null || targetTime === undefined) return Math.max(0, candles.length - 55);
+  for (let i = 0; i < candles.length; i++) {
+    if (candles[i].time >= targetTime) return i;
+  }
+  return Math.max(0, candles.length - 20);
+}
+
+function escapeXml(str) {
+  return String(str || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function renderZoneBoxesSvg() {
+  const svg = document.getElementById("zonesSvg");
+  const container = document.getElementById("tvChart");
+  const a = state.activeAnalysis;
+  if (!svg || !container || !mainChart || !candleSeries || !a || !a.candles || !a.candles.length) {
+    if (svg) svg.innerHTML = "";
+    return;
+  }
+
+  const priceAxisW = (mainChart.priceScale("right") && mainChart.priceScale("right").width()) || 66;
+  const timeAxisH = (mainChart.timeScale() && mainChart.timeScale().height()) || 28;
+  const plotW = Math.max(50, container.clientWidth - priceAxisW);
+  const plotH = Math.max(50, container.clientHeight - timeAxisH);
+
+  const showZones = document.getElementById("chkZones")?.checked ?? true;
+  const showCrvBox = document.getElementById("chkCrvBox")?.checked ?? true;
+  if (!showZones && !showCrvBox) {
+    svg.innerHTML = "";
+    return;
+  }
+
+  const ts = mainChart.timeScale();
+  const candles = a.candles;
+  const len = candles.length;
+  const curSym = a.currency === "EUR" ? "€" : a.currency;
+
+  const coordX = (logicalIdx, fallbackX) => {
+    const x = ts.logicalToCoordinate(logicalIdx);
+    return x !== null && x !== undefined ? x : fallbackX;
+  };
+
+  const xRightZones = Math.min(plotW - 2, coordX(len - 1 + 11, plotW - 16));
+  const shapes = [];
+
+  const pushZoneBox = ({ originTime, zLow, zHigh, entryLine, fill, stroke, strokeW, label, badgeBg, textCol, showOriginTick }) => {
+    const yHiRaw = candleSeries.priceToCoordinate(zHigh);
+    const yLoRaw = candleSeries.priceToCoordinate(zLow);
+    if (yHiRaw === null || yLoRaw === null) return;
+
+    let yTop = Math.min(yHiRaw, yLoRaw);
+    let boxH = Math.abs(yLoRaw - yHiRaw);
+    if (boxH < 10) {
+      const mid = (yHiRaw + yLoRaw) * 0.5;
+      yTop = mid - 5;
+      boxH = 10;
+    }
+    if (yTop > plotH + 12 || yTop + boxH < -12) return;
+
+    const startIdx = timeToLogicalIndex(originTime, candles);
+    const rawX1 = coordX(startIdx, 4);
+    const isClampedLeft = rawX1 < 4;
+    const x1 = Math.max(3, rawX1);
+    const x2 = Math.max(x1 + 24, xRightZones);
+    if (x1 >= plotW - 8) return;
+    const boxW = Math.max(12, Math.min(x2, plotW - 2) - x1);
+
+    // Shaded 2D zone rectangle
+    shapes.push(
+      `<rect x="${x1.toFixed(1)}" y="${yTop.toFixed(1)}" width="${boxW.toFixed(1)}" height="${boxH.toFixed(1)}" rx="3" fill="${fill}" stroke="${stroke}" stroke-width="${strokeW}" />`
+    );
+
+    // Left origin anchor marker showing where on the time axis the zone began
+    if (showOriginTick && !isClampedLeft && startIdx > 0) {
+      shapes.push(
+        `<line x1="${x1.toFixed(1)}" y1="${(yTop - 3).toFixed(1)}" x2="${x1.toFixed(1)}" y2="${(yTop + boxH + 3).toFixed(1)}" stroke="${stroke}" stroke-width="2.2" />`
+      );
+    }
+
+    // Optional inner Limit-Entry dashed line inside Buy Zone box
+    if (entryLine !== null && entryLine !== undefined) {
+      const yEnt = candleSeries.priceToCoordinate(entryLine);
+      if (yEnt !== null && yEnt >= yTop && yEnt <= yTop + boxH) {
+        shapes.push(
+          `<line x1="${x1.toFixed(1)}" y1="${yEnt.toFixed(1)}" x2="${(x1 + boxW).toFixed(1)}" y2="${yEnt.toFixed(1)}" stroke="#60a5fa" stroke-width="1.3" stroke-dasharray="5 3" />`
+        );
+      }
+    }
+
+    // Crisp pill label anchored near left/inside of the box
+    if (boxW > 95) {
+      const pillTxt = escapeXml(label);
+      const estPillW = Math.min(boxW - 8, pillTxt.length * 6.1 + 14);
+      const pillX = x1 + 6;
+      const pillY = boxH >= 20 ? yTop + 3 : Math.max(2, yTop - 15);
+      shapes.push(
+        `<rect x="${pillX.toFixed(1)}" y="${pillY.toFixed(1)}" width="${estPillW.toFixed(1)}" height="15" rx="3" fill="${badgeBg}" />`,
+        `<text x="${(pillX + 6).toFixed(1)}" y="${(pillY + 11).toFixed(1)}" fill="${textCol}" font-size="10.5" font-weight="700">${pillTxt}</text>`
+      );
+    }
+  };
+
+  if (showZones) {
+    // 1. SELL / RESISTANCE ZONE BOXES (Upper Supply Rectangles)
+    (a.resistances || []).slice(0, 3).forEach((r, idx) => {
+      const isFortress = r.tier === "FORTRESS";
+      const dSign = r.distance_pct >= 0 ? "+" : "";
+      pushZoneBox({
+        originTime: r.origin_time,
+        zLow: r.zone_low,
+        zHigh: r.zone_high,
+        entryLine: null,
+        fill: isFortress ? "rgba(239, 68, 68, 0.17)" : "rgba(248, 113, 113, 0.10)",
+        stroke: isFortress ? "rgba(239, 68, 68, 0.85)" : "rgba(248, 113, 113, 0.52)",
+        strokeW: isFortress ? 1.5 : 1,
+        label: `${t("sellZoneWord")} ${idx + 1} (${tierLabel(r.tier)} ${r.strength_score}%): ${fmtPrice(r.zone_low)}–${fmtPrice(r.zone_high, a.currency)} (${dSign}${r.distance_pct.toFixed(1)}%)`,
+        badgeBg: "rgba(69, 10, 10, 0.86)",
+        textCol: "#fca5a5",
+        showOriginTick: true,
+      });
+    });
+
+    // 2. BUY ZONE 1 & BUY ZONE 2 BOXES (Lower Demand Rectangles)
+    const coveredPrices = [];
+    (a.buy_zones || []).forEach((bz) => {
+      coveredPrices.push({ low: bz.zone_low, high: bz.zone_high, center: bz.entry_price });
+      const isSelected = bz.zone_id === state.selectedZoneId;
+      pushZoneBox({
+        originTime: bz.origin_time,
+        zLow: bz.zone_low,
+        zHigh: bz.zone_high,
+        entryLine: bz.entry_price,
+        fill: isSelected ? "rgba(16, 185, 129, 0.21)" : "rgba(20, 184, 166, 0.13)",
+        stroke: isSelected ? "#10b981" : "rgba(20, 184, 166, 0.72)",
+        strokeW: isSelected ? 1.8 : 1.15,
+        label: `${isSelected ? "★ " : ""}${t("buyZoneWord")} ${bz.rank}: ${fmtPrice(bz.zone_low)}–${fmtPrice(bz.zone_high, a.currency)} · Limit ${fmtPrice(bz.entry_price)} · CRV ${bz.rr_ratio.toFixed(1)}:1`,
+        badgeBg: isSelected ? "rgba(6, 78, 59, 0.92)" : "rgba(15, 46, 52, 0.86)",
+        textCol: isSelected ? "#6ee7b7" : "#5eead4",
+        showOriginTick: true,
+      });
+    });
+
+    // 3. Extra strong structural supports not already covered by Buy Zone 1/2
+    (a.supports || []).slice(0, 3).forEach((s) => {
+      const overlaps = coveredPrices.some(
+        (cp) => Math.abs(s.price - cp.center) <= Math.max(cp.high - cp.low, s.zone_high - s.zone_low) * 1.15
+      );
+      if (overlaps) return;
+      pushZoneBox({
+        originTime: s.origin_time,
+        zLow: s.zone_low,
+        zHigh: s.zone_high,
+        entryLine: null,
+        fill: "rgba(52, 211, 153, 0.08)",
+        stroke: "rgba(52, 211, 153, 0.42)",
+        strokeW: 1,
+        label: `${t("supZoneWord")} (${tierLabel(s.tier)} ${s.strength_score}%): ${fmtPrice(s.zone_low)}–${fmtPrice(s.zone_high, a.currency)}`,
+        badgeBg: "rgba(6, 55, 45, 0.82)",
+        textCol: "#a7f3d0",
+        showOriginTick: true,
+      });
+    });
+  }
+
+  // 4. TRADINGVIEW-STYLE CRV LONG-POSITION BOX IN RIGHT PROJECTION SPACE
+  const plan = getSelectedZonePlan(a);
+  if (showCrvBox && plan && plan.entry_price > 0 && plan.target_2 > plan.entry_price && plan.stop_loss < plan.entry_price) {
+    const cx1 = Math.max(8, coordX(len - 0.25, plotW - 110));
+    const cx2 = Math.min(plotW - 3, Math.max(cx1 + 36, coordX(len - 1 + 17, plotW - 4)));
+    const cw = cx2 - cx1;
+
+    const yT2 = candleSeries.priceToCoordinate(plan.target_2);
+    const yT1 = candleSeries.priceToCoordinate(plan.target_1);
+    const yEnt = candleSeries.priceToCoordinate(plan.entry_price);
+    const yStp = candleSeries.priceToCoordinate(plan.stop_loss);
+
+    if (cw >= 18 && yT2 !== null && yEnt !== null && yStp !== null) {
+      const rewTop = Math.min(yT2, yEnt);
+      const rewH = Math.max(2, Math.abs(yEnt - yT2));
+      const rskTop = Math.min(yEnt, yStp);
+      const rskH = Math.max(2, Math.abs(yStp - yEnt));
+
+      const gainPct = ((plan.target_2 / plan.entry_price - 1) * 100).toFixed(1);
+      const lossPct = ((plan.stop_loss / plan.entry_price - 1) * 100).toFixed(1);
+
+      // Green Reward Box (Entry -> Target 2)
+      shapes.push(
+        `<rect x="${cx1.toFixed(1)}" y="${rewTop.toFixed(1)}" width="${cw.toFixed(1)}" height="${rewH.toFixed(1)}" rx="2" fill="rgba(16, 185, 129, 0.24)" stroke="#10b981" stroke-width="1.4" />`
+      );
+      // Target 1 intermediate dashed divider
+      if (yT1 !== null && yT1 > rewTop + 4 && yT1 < yEnt - 4) {
+        shapes.push(
+          `<line x1="${cx1.toFixed(1)}" y1="${yT1.toFixed(1)}" x2="${cx2.toFixed(1)}" y2="${yT1.toFixed(1)}" stroke="#2dd4bf" stroke-width="1.1" stroke-dasharray="4 3" />`
+        );
+      }
+      // Red Risk Box (Entry -> Stop-Loss)
+      shapes.push(
+        `<rect x="${cx1.toFixed(1)}" y="${rskTop.toFixed(1)}" width="${cw.toFixed(1)}" height="${rskH.toFixed(1)}" rx="2" fill="rgba(239, 68, 68, 0.26)" stroke="#ef4444" stroke-width="1.4" />`
+      );
+      // Solid Entry Center Line
+      shapes.push(
+        `<line x1="${cx1.toFixed(1)}" y1="${yEnt.toFixed(1)}" x2="${cx2.toFixed(1)}" y2="${yEnt.toFixed(1)}" stroke="#3b82f6" stroke-width="2.2" />`
+      );
+
+      if (cw > 52) {
+        const lblT2 = escapeXml(`🎯 +${gainPct}% (${plan.rr_ratio.toFixed(1)}R)`);
+        const lblStp = escapeXml(`🛑 ${lossPct}%`);
+        shapes.push(
+          `<text x="${(cx1 + 5).toFixed(1)}" y="${Math.max(12, rewTop + 13).toFixed(1)}" fill="#a7f3d0" font-size="10.5" font-weight="800">${lblT2}</text>`,
+          `<text x="${(cx1 + 5).toFixed(1)}" y="${Math.min(plotH - 4, rskTop + rskH - 4).toFixed(1)}" fill="#fecaca" font-size="10.5" font-weight="800">${lblStp}</text>`
+        );
+      }
+    }
+  }
+
+  svg.innerHTML = `
+    <defs>
+      <clipPath id="zonesPlotClip">
+        <rect x="0" y="0" width="${plotW}" height="${plotH}" />
+      </clipPath>
+    </defs>
+    <g clip-path="url(#zonesPlotClip)">
+      ${shapes.join("")}
+    </g>
+  `;
 }
 
 function clearPriceLines() {
@@ -1217,11 +1477,10 @@ function clearPriceLines() {
 
 function drawChartOverlays(analysis) {
   clearPriceLines();
-  const plan = getSelectedZonePlan(analysis);
-  if (!plan) return;
-  const showZones = document.getElementById("chkZones").checked;
+  if (!analysis) return;
   const showFib = document.getElementById("chkFib").checked;
 
+  // 1. Personal FIFO Buy-In Line (stands out cleanly without 15 competing lines!)
   if (analysis.holding && analysis.holding.buy_in_eur > 0) {
     const h = analysis.holding;
     const pSign = h.pnl_pct >= 0 ? "+" : "";
@@ -1237,90 +1496,7 @@ function drawChartOverlays(analysis) {
     );
   }
 
-  priceLines.push(
-    candleSeries.createPriceLine({
-      price: plan.target_2,
-      color: "#10b981",
-      lineWidth: 2,
-      lineStyle: LightweightCharts.LineStyle.Dashed,
-      axisLabelVisible: true,
-      title: `${t("lineTarget2")} (${plan.rr_ratio}R)`,
-    })
-  );
-  priceLines.push(
-    candleSeries.createPriceLine({
-      price: plan.target_1,
-      color: "#14b8a6",
-      lineWidth: 1,
-      lineStyle: LightweightCharts.LineStyle.Dotted,
-      axisLabelVisible: true,
-      title: t("lineTarget1"),
-    })
-  );
-  priceLines.push(
-    candleSeries.createPriceLine({
-      price: plan.entry_price,
-      color: "#3b82f6",
-      lineWidth: 2,
-      lineStyle: LightweightCharts.LineStyle.Solid,
-      axisLabelVisible: true,
-      title: `${t("lineZoneEntry")} (${plan.zone_id})`,
-    })
-  );
-  if (plan.zone_low && Math.abs(plan.entry_price - plan.zone_low) > 0.001) {
-    priceLines.push(
-      candleSeries.createPriceLine({
-        price: plan.zone_low,
-        color: "#38bdf8",
-        lineWidth: 1,
-        lineStyle: LightweightCharts.LineStyle.Dashed,
-        axisLabelVisible: false,
-        title: t("lineZoneLow"),
-      })
-    );
-  }
-  priceLines.push(
-    candleSeries.createPriceLine({
-      price: plan.stop_loss,
-      color: "#ef4444",
-      lineWidth: 2,
-      lineStyle: LightweightCharts.LineStyle.Solid,
-      axisLabelVisible: true,
-      title: t("lineStop"),
-    })
-  );
-
-  if (showZones) {
-    analysis.supports.slice(0, 3).forEach((s) => {
-      const isFortress = s.tier === "FORTRESS";
-      const isStrong = s.tier === "STRONG" || isFortress;
-      priceLines.push(
-        candleSeries.createPriceLine({
-          price: s.price,
-          color: isFortress ? "rgba(16, 185, 129, 0.8)" : (isStrong ? "rgba(20, 184, 166, 0.5)" : "rgba(148, 163, 184, 0.25)"),
-          lineWidth: isFortress ? 2 : 1,
-          lineStyle: isFortress ? LightweightCharts.LineStyle.Solid : LightweightCharts.LineStyle.Dotted,
-          axisLabelVisible: isStrong,
-          title: `${tierLabel(s.tier)} ${t("supShort")} (${s.strength_score}%)`,
-        })
-      );
-    });
-    analysis.resistances.slice(0, 3).forEach((r) => {
-      const isFortress = r.tier === "FORTRESS";
-      const isStrong = r.tier === "STRONG" || isFortress;
-      priceLines.push(
-        candleSeries.createPriceLine({
-          price: r.price,
-          color: isFortress ? "rgba(239, 68, 68, 0.8)" : (isStrong ? "rgba(248, 113, 113, 0.5)" : "rgba(148, 163, 184, 0.25)"),
-          lineWidth: isFortress ? 2 : 1,
-          lineStyle: isFortress ? LightweightCharts.LineStyle.Solid : LightweightCharts.LineStyle.Dotted,
-          axisLabelVisible: isStrong,
-          title: `${tierLabel(r.tier)} ${t("resShort")} (${r.strength_score}%)`,
-        })
-      );
-    });
-  }
-
+  // 2. Optional Auto-Fibonacci Retracement Levels
   if (showFib && analysis.fibonacci && analysis.fibonacci.levels) {
     analysis.fibonacci.levels.forEach((fl) => {
       if (fl.ratio === 0.0 || fl.ratio === 1.0) return;
@@ -1336,6 +1512,9 @@ function drawChartOverlays(analysis) {
       );
     });
   }
+
+  // 3. Render 2D Time-Bounded Buy/Sell Zone Boxes & TradingView CRV Box
+  scheduleZoneBoxesRedraw();
 }
 
 function renderBuyZoneCards(analysis) {
@@ -1572,7 +1751,11 @@ function renderTickerDetails(a, updateChartData = true) {
       trendLowerSeries.setData([]);
     }
 
-    mainChart.timeScale().fitContent();
+    const visBars = state.strategy === "longterm" ? 230 : (state.strategy === "position" ? 175 : 130);
+    mainChart.timeScale().setVisibleLogicalRange({
+      from: Math.max(0, a.candles.length - visBars),
+      to: a.candles.length - 1 + 18,
+    });
   }
 
   drawChartOverlays(a);
@@ -2087,6 +2270,11 @@ async function bootstrap() {
   });
   document.querySelectorAll(".tab-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
+      const drawer = document.getElementById("bottomDrawer");
+      if (drawer.classList.contains("collapsed")) {
+        drawer.classList.remove("collapsed");
+        document.getElementById("btnToggleDrawer").textContent = "▾";
+      }
       document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
       document.querySelectorAll(".tab-pane").forEach((p) => p.classList.remove("active"));
       btn.classList.add("active");
@@ -2094,12 +2282,18 @@ async function bootstrap() {
     });
   });
 
+  document.getElementById("btnToggleDrawer").addEventListener("click", () => {
+    const drawer = document.getElementById("bottomDrawer");
+    const collapsed = drawer.classList.toggle("collapsed");
+    document.getElementById("btnToggleDrawer").textContent = collapsed ? "▴" : "▾";
+  });
+
   ["chkEma", "chkTrend"].forEach((id) => {
     document.getElementById(id).addEventListener("change", () => {
       if (state.activeAnalysis) renderTickerDetails(state.activeAnalysis, true);
     });
   });
-  ["chkZones", "chkFib"].forEach((id) => {
+  ["chkZones", "chkCrvBox", "chkFib"].forEach((id) => {
     document.getElementById(id).addEventListener("change", () => {
       if (state.activeAnalysis) drawChartOverlays(state.activeAnalysis);
     });

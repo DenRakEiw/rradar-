@@ -127,7 +127,7 @@ def build_ticker_analysis(
 
     atr = float(last["ATR14"])
     supports, resistances = detect_support_resistance(
-        df, last_close, atr, strategy=strategy
+        df, last_close, atr, strategy=strategy, timeframe=meta["timeframe"]
     )
     regime, ticket = evaluate_setup(
         df,
@@ -149,6 +149,7 @@ def build_ticker_analysis(
         risk_pct=risk_pct,
         max_position_pct=max_position_pct,
         min_rr=min_rr,
+        timeframe=meta["timeframe"],
     )
 
     if buy_zones:

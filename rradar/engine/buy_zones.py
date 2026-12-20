@@ -114,6 +114,7 @@ def detect_potential_buy_zones(
     risk_pct: float = 1.0,
     max_position_pct: float = 20.0,
     min_rr: float = 2.0,
+    timeframe: str = "1d",
 ) -> list[BuyZone]:
     """
     Identify and evaluate up to 3 concrete Potential Buy Zones (Kaufzonen) for the selected strategy:
@@ -153,6 +154,7 @@ def detect_potential_buy_zones(
                 "center": s.price,
                 "low": s.zone_low,
                 "high": s.zone_high,
+                "origin_time": s.origin_time,
                 "base_score": min(99, s.strength_score + bonus),
                 "tier": s.tier,
                 "tags": tags,
@@ -185,6 +187,12 @@ def detect_potential_buy_zones(
                 ("EMA200", ema200, 80, BilingualText(en="Secular EMA 200 Value Line", de="Langfristige EMA-200-Wertlinie"))
             )
 
+    ema_origin_idx = df.index[-min(len(df), 55)]
+    if timeframe in ("1d", "1w"):
+        ema_origin_ts: str | int = ema_origin_idx.strftime("%Y-%m-%d") if hasattr(ema_origin_idx, "strftime") else str(ema_origin_idx)[:10]
+    else:
+        ema_origin_ts = int(ema_origin_idx.timestamp()) if hasattr(ema_origin_idx, "timestamp") else str(ema_origin_idx)
+
     for _, ema_val, ema_score, ema_tag in ema_anchors:
         already_covered = any(abs(c["center"] - ema_val) <= 0.85 * atr for c in raw_candidates)
         if not already_covered and ema_val > 0:
@@ -194,6 +202,7 @@ def detect_potential_buy_zones(
                     "center": _round_p(ema_val),
                     "low": _round_p(ema_val - bh),
                     "high": _round_p(ema_val + bh),
+                    "origin_time": ema_origin_ts,
                     "base_score": ema_score,
                     "tier": "DYNAMIC_EMA",
                     "tags": [ema_tag],
@@ -352,6 +361,7 @@ def detect_potential_buy_zones(
                 zone_low=z_low,
                 zone_high=z_high,
                 entry_price=entry_p,
+                origin_time=item.get("origin_time"),
                 distance_pct=dist,
                 stop_loss=item["stop_loss"],
                 target_1=item["target_1"],

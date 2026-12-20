@@ -31,6 +31,8 @@ class PriceZone(BaseModel):
     price: float
     zone_low: float
     zone_high: float
+    origin_time: str | int | None = None
+    last_touch_time: str | int | None = None
     touches: int = 1
     strength: int = 1
     strength_score: int = Field(default=50, ge=0, le=100)
@@ -124,6 +126,7 @@ class BuyZone(BaseModel):
     zone_low: float
     zone_high: float
     entry_price: float
+    origin_time: str | int | None = None
     distance_pct: float
     stop_loss: float
     target_1: float

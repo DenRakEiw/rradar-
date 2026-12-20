@@ -32,8 +32,12 @@ def test_potential_buy_zones_detected_for_all_strategies():
         sup, res = detect_support_resistance(df, last_close, atr, strategy=strat)
         zones = detect_potential_buy_zones(df, sup, res, strategy=strat)
         assert len(zones) >= 1
+        for s_item in sup + res:
+            assert s_item.origin_time is not None
+            assert s_item.zone_low < s_item.zone_high
         for z in zones:
             assert z.zone_low <= z.entry_price <= z.zone_high
+            assert z.origin_time is not None
             assert z.stop_loss < z.zone_low
             assert z.entry_price < z.target_1 < z.target_2
             assert z.rr_ratio > 0

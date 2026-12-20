@@ -97,6 +97,16 @@ def _round_zone(val: float) -> float:
     return round(val, 3)
 
 
+def _fmt_ts(idx_val: object, timeframe: str) -> str | int:
+    if timeframe in ("1d", "1w"):
+        if hasattr(idx_val, "strftime"):
+            return idx_val.strftime("%Y-%m-%d")
+        return str(idx_val)[:10]
+    if hasattr(idx_val, "timestamp"):
+        return int(idx_val.timestamp())
+    return str(idx_val)
+
+
 def detect_support_resistance(
     df: pd.DataFrame,
     last_price: float,
@@ -104,6 +114,7 @@ def detect_support_resistance(
     strategy: StrategyMode = "swing",
     lookback: int | None = None,
     pivot_window: int | None = None,
+    timeframe: str = "1d",
 ) -> tuple[list[PriceZone], list[PriceZone]]:
     """
     Multi-Factor Institutional Support & Resistance Detector (0-100 Strength Score):
@@ -248,9 +259,13 @@ def detect_support_resistance(
         touches = len(distinct)
         weights = np.array([max(0.5, e.reaction_atr * e.recency_weight) for e in distinct])
         center_price = float(np.average([e.price for e in distinct], weights=weights))
-        band_half = max(safe_atr * 0.28, center_price * 0.005)
+        band_mult = {"swing": 0.36, "position": 0.50, "longterm": 0.68}.get(strategy, 0.38)
+        pct_band = {"swing": 0.007, "position": 0.011, "longterm": 0.015}.get(strategy, 0.008)
+        band_half = max(safe_atr * band_mult, center_price * pct_band)
         zone_low = _round_zone(center_price - band_half)
         zone_high = _round_zone(center_price + band_half)
+        origin_ts = _fmt_ts(sub.index[distinct[0].bar_idx], timeframe)
+        last_ts = _fmt_ts(sub.index[distinct[-1].bar_idx], timeframe)
 
         origins = {e.origin for e in distinct}
         has_low = "low" in origins
@@ -327,6 +342,8 @@ def detect_support_resistance(
                     price=_round_zone(center_price),
                     zone_low=zone_low,
                     zone_high=zone_high,
+                    origin_time=origin_ts,
+                    last_touch_time=last_ts,
                     touches=effective_touches,
                     strength=effective_touches,
                     strength_score=score,
@@ -345,6 +362,8 @@ def detect_support_resistance(
                     price=_round_zone(center_price),
                     zone_low=zone_low,
                     zone_high=zone_high,
+                    origin_time=origin_ts,
+                    last_touch_time=last_ts,
                     touches=effective_touches,
                     strength=effective_touches,
                     strength_score=score,
@@ -366,16 +385,6 @@ def detect_support_resistance(
     resistances = sorted(resistances[:6], key=lambda z: z.price)
 
     return supports, resistances
-
-
-def _fmt_ts(idx_val: object, timeframe: str) -> str | int:
-    if timeframe in ("1d", "1w"):
-        if hasattr(idx_val, "strftime"):
-            return idx_val.strftime("%Y-%m-%d")
-        return str(idx_val)[:10]
-    if hasattr(idx_val, "timestamp"):
-        return int(idx_val.timestamp())
-    return str(idx_val)
 
 
 def compute_auto_fibonacci(
