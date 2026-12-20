@@ -33,6 +33,10 @@
           <span data-i18n="navDepot">Depotübersicht</span>
           <span id="navDepotCount" class="nav-count-badge">0</span>
         </button>
+        <button class="view-btn" data-view="wishlist">
+          <span data-i18n="navWishlist">Wishlist</span>
+          <span id="navWishlistCount" class="nav-count-badge">0</span>
+        </button>
         <button class="view-btn" data-view="plan">
           <span data-i18n="navPlan">Order- &amp; Zeitplan</span>
           <span id="navPlanCount" class="nav-count-badge">0</span>
@@ -627,19 +631,34 @@
         </table>
       </div>
     </section>
+  </main>
 
-    <!-- BUY WISHLIST & REBUY RADAR (NEW ENTRIES, CORE TOP-UPS & 10% SPECULATIVE SLOTS) -->
+  <!-- ========================================================================
+       VIEW 2B: DEDICATED BUY-WISHLIST & REBUY TARGET ZONES WORKSPACE
+       ======================================================================== -->
+  <main id="wishlistWorkspace" class="depot-workspace hidden">
+    <div class="depot-header-bar">
+      <div>
+        <h1 class="depot-title" data-i18n="wishTitle">🎯 Buy-Wishlist &amp; Rebuy Target Zones</h1>
+        <p class="muted" data-i18n="wishSub">
+          Target entry zones (EUR) for new positions, 90% Core top-ups &amp; 10% speculative setups with Stop-Loss &amp; Sell zones.
+        </p>
+      </div>
+      <div class="depot-actions-row">
+        <button id="btnWishlistToDepot" class="btn btn-sm btn-ghost">← <span data-i18n="navDepot">Depotübersicht</span></button>
+        <button id="btnWishlistRefresh" class="btn btn-sm btn-ghost">↻ <span data-i18n="btnRefreshQuotes">Refresh</span></button>
+        <button id="btnWishlistToRadar" class="btn btn-sm btn-accent">
+          <span data-i18n="wishToRadarBtn">Scan Wishlist in Radar</span> →
+        </button>
+      </div>
+    </div>
+
+    <!-- WISHLIST KPI SUMMARY STRIP -->
+    <section class="depot-kpi-grid" id="wishlistKpiGrid"></section>
+
     <section class="depot-table-card wishlist-card" id="wishlistSection">
       <div class="depot-table-toolbar wishlist-header-bar">
-        <div>
-          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-            <h2 class="wishlist-title" data-i18n="wishTitle">🎯 Buy-Wishlist &amp; Rebuy Target Zones</h2>
-            <div id="wishlistSummaryChips" style="display:flex;gap:6px;flex-wrap:wrap;"></div>
-          </div>
-          <p class="muted" style="font-size:11.5px;margin-top:2px;" data-i18n="wishSub">
-            Target entry zones (EUR) for new positions, 90% Core top-ups &amp; 10% speculative setups with Stop-Loss &amp; Sell zones.
-          </p>
-        </div>
+        <div id="wishlistSummaryChips" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;"></div>
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
           <div class="filter-pills" id="wishlistFilterPills">
             <button class="filter-pill active" data-wfilter="ALL" data-i18n="fltAll">All</button>
@@ -648,15 +667,12 @@
             <button class="filter-pill" data-wfilter="SPEC" data-i18n="wishFltSpec">🎲 10% Spec Slots</button>
             <button class="filter-pill" data-wfilter="ACTIVE" data-i18n="wishFltActive">🟢 In / Near Zone</button>
           </div>
-          <button id="btnWishlistToRadar" class="btn btn-xs btn-accent">
-            <span data-i18n="wishToRadarBtn">Scan Wishlist in Radar</span> →
-          </button>
         </div>
       </div>
 
       <!-- QUICK ADD WISHLIST ROW -->
       <div class="wishlist-add-bar">
-        <input id="wlSymbol" type="text" class="input" placeholder="Ticker (z.B. UBTECH, SYM, BRK-B, EWG2)" style="width:205px;" />
+        <input id="wlSymbol" type="text" class="input" placeholder="Ticker (z.B. ANT, VVSM.DE, 2B76.DE, TSM)" style="width:205px;" />
         <select id="wlIntent" class="input" style="width:175px;">
           <option value="NEW" data-i18n="wishOptNew">🚀 Neu-Einstieg (90% Core)</option>
           <option value="ADD" data-i18n="wishOptAdd">➕ Nachkauf (Bestand)</option>
@@ -665,7 +681,7 @@
         <input id="wlTheme" type="text" class="input" placeholder="Thema (z.B. Robotics, Core Burggraben)" style="width:190px;" />
         <input id="wlBudget" type="number" step="100" min="0" class="input" placeholder="Budget (€)" style="width:115px;font-family:'JetBrains Mono',monospace;" />
         <input id="wlLimit1" type="number" step="0.01" min="0" class="input" placeholder="Limit 1 € (leer = Auto)" style="width:148px;font-family:'JetBrains Mono',monospace;" />
-        <input id="wlNotes" type="text" class="input" placeholder="Kommentar / Strategie (z.B. Switch aus BYD, Sparrate...)" style="flex:1;min-width:210px;" />
+        <input id="wlNotes" type="text" class="input" placeholder="Kommentar / Strategie (z.B. 🔔 TR-Preisalarm, Dip-Kauf...)" style="flex:1;min-width:210px;" />
         <button id="btnAddWishlist" class="btn btn-sm btn-primary" data-i18n="wishAddBtn">+ Mit Auto-Kaufzonen anlegen</button>
       </div>
 

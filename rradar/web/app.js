@@ -4,6 +4,7 @@ const I18N = {
   en: {
     navRadar: "Chart & CRV Radar",
     navDepot: "Portfolio Overview",
+    navWishlist: "Wishlist",
     openFullDepotBtn: "Full Depot Dashboard",
     depotHeroTitle: "Portfolio & Wealth Command Center",
     depotHeroSub: "100% local SQLite database (gitignored) · Live EUR quotes · FIFO Buy-In, Allocation & Tax Simulator",
@@ -189,6 +190,7 @@ const I18N = {
   de: {
     navRadar: "Chart & CRV Radar",
     navDepot: "Depotübersicht",
+    navWishlist: "Wishlist",
     openFullDepotBtn: "Vollbild-Depot öffnen",
     depotHeroTitle: "Depot- & Vermögensübersicht",
     depotHeroSub: "100 % lokale SQLite-Datenbank (.gitignore) · Live-EUR-Kurse · FIFO-Einstandskurs, Allokation & Steuer-Simulator",
@@ -530,7 +532,7 @@ function extractWaveTag(text) {
    WORKSPACE SWITCHER: RADAR <-> DEPOT <-> ORDER PLAN <-> DEPOT NEWS <-> AGENT
    ============================================================================ */
 function switchView(viewName) {
-  const allowed = new Set(["radar", "depot", "plan", "news", "agent"]);
+  const allowed = new Set(["radar", "depot", "wishlist", "plan", "news", "agent"]);
   state.view = allowed.has(viewName) ? viewName : "radar";
   localStorage.setItem("rradar_view", state.view);
 
@@ -540,16 +542,20 @@ function switchView(viewName) {
 
   const radarEl = document.getElementById("radarWorkspace");
   const depotEl = document.getElementById("depotWorkspace");
+  const wishEl = document.getElementById("wishlistWorkspace");
   const planEl = document.getElementById("planWorkspace");
   const newsEl = document.getElementById("newsWorkspace");
   const agentEl = document.getElementById("agentWorkspace");
 
-  [radarEl, depotEl, planEl, newsEl, agentEl].forEach((el) => el && el.classList.add("hidden"));
+  [radarEl, depotEl, wishEl, planEl, newsEl, agentEl].forEach((el) => el && el.classList.add("hidden"));
 
   if (state.view === "depot") {
     depotEl.classList.remove("hidden");
     renderDepotDashboard();
     loadPortfolioHistory();
+  } else if (state.view === "wishlist") {
+    wishEl.classList.remove("hidden");
+    renderWishlistTable();
   } else if (state.view === "plan") {
     planEl.classList.remove("hidden");
     renderScheduleWorkspace();
@@ -583,8 +589,8 @@ function updateBackButtonLabel() {
     btn.classList.add("hidden");
     return;
   }
-  const mapDe = { depot: "← Depotübersicht", plan: "← Order- & Zeitplan", news: "← Depot-News", agent: "← Radar-Agent" };
-  const mapEn = { depot: "← Portfolio", plan: "← Order Plan", news: "← Depot News", agent: "← Radar-Agent" };
+  const mapDe = { depot: "← Depotübersicht", wishlist: "← Wishlist", plan: "← Order- & Zeitplan", news: "← Depot-News", agent: "← Radar-Agent" };
+  const mapEn = { depot: "← Portfolio", wishlist: "← Wishlist", plan: "← Order Plan", news: "← Depot News", agent: "← Radar-Agent" };
   const lbl = (state.lang === "de" ? mapDe : mapEn)[state.returnView];
   if (!lbl) {
     btn.classList.add("hidden");
@@ -708,8 +714,11 @@ async function loadPortfolio() {
   const openPlanCnt = (pf.schedule || []).filter((s) => s.status !== "DONE").length;
   const navPlanEl = document.getElementById("navPlanCount");
   if (navPlanEl) navPlanEl.textContent = String(openPlanCnt);
+  const wlCnt = (pf.wishlist || []).length;
   const wlJumpEl = document.getElementById("wishlistJumpCount");
-  if (wlJumpEl) wlJumpEl.textContent = String((pf.wishlist || []).length);
+  if (wlJumpEl) wlJumpEl.textContent = String(wlCnt);
+  const navWishEl = document.getElementById("navWishlistCount");
+  if (navWishEl) navWishEl.textContent = String(wlCnt);
 
   // Live Alert Counter Badge on Radar-Agent Nav Tab (unplaced steps/wishlist within 3.5%)
   const navAgentBadge = document.getElementById("navAgentCount");
@@ -732,6 +741,8 @@ async function loadPortfolio() {
   renderPortfolioQuickTable();
   if (state.view === "depot") {
     renderDepotDashboard();
+  } else if (state.view === "wishlist") {
+    renderWishlistTable();
   } else if (state.view === "plan") {
     renderScheduleWorkspace();
   }
@@ -1806,6 +1817,7 @@ function renderWishlistTable() {
   const pf = state.portfolio;
   const tbody = document.getElementById("wishlistTableBody");
   const chipsEl = document.getElementById("wishlistSummaryChips");
+  const kpiGrid = document.getElementById("wishlistKpiGrid");
   if (!tbody) return;
   const de = state.lang === "de";
   const allItems = (pf && pf.wishlist) || [];
@@ -1813,6 +1825,34 @@ function renderWishlistTable() {
   const inZoneCnt = allItems.filter((w) => w.z1_status === "IN_ZONE").length;
   const nearCnt = allItems.filter((w) => w.z1_status === "NEAR").length;
   const totBudget = allItems.reduce((s, w) => s + (w.target_budget_eur || 0), 0);
+  const newCnt = allItems.filter((w) => w.intent === "NEW").length;
+  const addCnt = allItems.filter((w) => w.intent === "ADD").length;
+  const specCnt = allItems.filter((w) => w.intent === "SPEC").length;
+
+  if (kpiGrid) {
+    kpiGrid.innerHTML = `
+      <div class="kpi-card">
+        <div class="kpi-label"><span>${de ? "WISHLIST-KANDIDATEN" : "WISHLIST ITEMS"}</span> <span>RADAR</span></div>
+        <div class="kpi-val">${allItems.length}</div>
+        <div class="kpi-sub">${newCnt} ${de ? "Neu" : "New"} · ${addCnt} ${de ? "Nachkauf" : "Top-Up"} · ${specCnt} ${de ? "10% Zocker" : "Spec"}</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label"><span>${de ? "JETZT IN KAUFZONE" : "IN BUY ZONE NOW"}</span> <span>SIGNAL</span></div>
+        <div class="kpi-val text-success">${inZoneCnt}</div>
+        <div class="kpi-sub">${nearCnt} ${de ? "weitere Kandidaten ≤ 4% vor Zone 1" : "more within 4% of Zone 1"}</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label"><span>${de ? "SUMME ZIEL-BUDGETS" : "TOTAL TARGET BUDGET"}</span> <span>WATCHPOOL</span></div>
+        <div class="kpi-val">${fmtEur(totBudget)}</div>
+        <div class="kpi-sub">${de ? "Beobachtungs-Budgets (0 € Cash blockiert in TR!)" : "Watched target budgets (0 € cash blocked)"}</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label"><span>${de ? "AKTUELLES DEPOT-CASH" : "BROKER CASH"}</span> <span>LIQUID</span></div>
+        <div class="kpi-val">${fmtEur((pf && pf.cash_eur) || 0)}</div>
+        <div class="kpi-sub">${de ? "Verfügbares Verrechnungskonto" : "Available cash balance"}</div>
+      </div>
+    `;
+  }
 
   if (chipsEl) {
     chipsEl.innerHTML = `
@@ -1998,39 +2038,47 @@ function renderScheduleWorkspace() {
   const openItems = allSched.filter((s) => s.status !== "DONE");
   const activeOrders = allSched.filter((s) => s.status === "ORDER_ACTIVE");
   const doneItems = allSched.filter((s) => s.status === "DONE");
-  const sellTotal = openItems
-    .filter((s) => s.order_type === "SELL" || s.order_type === "LIMIT_SELL")
+  const directSellTotal = openItems
+    .filter((s) => s.order_type === "SELL")
     .reduce((acc, s) => acc + (s.est_total_eur || 0), 0);
-  const buyTotal = openItems
-    .filter((s) => s.order_type === "BUY" || s.order_type === "LIMIT_BUY")
+  const limitSellTotal = openItems
+    .filter((s) => s.order_type === "LIMIT_SELL")
     .reduce((acc, s) => acc + (s.est_total_eur || 0), 0);
+  const directBuyTotal = openItems
+    .filter((s) => s.order_type === "BUY")
+    .reduce((acc, s) => acc + (s.est_total_eur || 0), 0);
+  const dipBuyTotal = openItems
+    .filter((s) => s.order_type === "LIMIT_BUY")
+    .reduce((acc, s) => acc + (s.est_total_eur || 0), 0);
+  const curCash = pf.cash_eur || 0;
+  const projImmediateCash = curCash + directSellTotal - directBuyTotal;
 
   if (kpiGrid) {
     kpiGrid.innerHTML = `
       <div class="kpi-card">
         <div class="kpi-label"><span>90% STRUKTUR-DEPOT</span> <span>CORE</span></div>
         <div class="kpi-val">${fmtEur(core90)}</div>
-        <div class="kpi-sub">Zielbasis (Big Tech, Moat, Dividende, Cash/Gold)</div>
+        <div class="kpi-sub">Langfrist-Basis (${fmtEur(spec10)} max. 10% Zocker-Sleeve)</div>
       </div>
       <div class="kpi-card">
-        <div class="kpi-label"><span>10% ZOCKER-SLEEVE</span> <span>MAX 5×2K</span></div>
-        <div class="kpi-val">${fmtEur(spec10)}</div>
-        <div class="kpi-sub">Erst nach Umbau · Strikt mit Stop-Loss &amp; TP</div>
+        <div class="kpi-label"><span>1. SOFORT-VERKÄUFE</span> <span>WELLE A/B/C</span></div>
+        <div class="kpi-val text-danger">${fmtEur(directSellTotal)}</div>
+        <div class="kpi-sub">Direkte Exits Dez/Jan (+ ${fmtEur(curCash)} Cash im Depot)</div>
       </div>
       <div class="kpi-card">
-        <div class="kpi-label"><span>MONATLICHE SPARRATE</span> <span>FLOW</span></div>
-        <div class="kpi-val text-success">500 – 1.000 €</div>
-        <div class="kpi-sub">70% Cash/Rebalancing · 30% Euwax Gold II</div>
+        <div class="kpi-label"><span>2. SOFORT-KÄUFE</span> <span>JANUAR-REINVEST</span></div>
+        <div class="kpi-val text-success">${fmtEur(directBuyTotal)}</div>
+        <div class="kpi-sub">Direkte ETF-/Basis-Aufstockung Anfang Januar</div>
       </div>
       <div class="kpi-card">
-        <div class="kpi-label"><span>GEPLANTE VERKÄUFE</span> <span>OFFEN</span></div>
-        <div class="kpi-val text-danger">${fmtEur(sellTotal)}</div>
-        <div class="kpi-sub">Freiwerdende Liquidität aus Exits &amp; Tranchen</div>
+        <div class="kpi-label"><span>ZIEL-CASH NACH UMBAU</span> <span>RESERVE</span></div>
+        <div class="kpi-val">${fmtEur(projImmediateCash)}</div>
+        <div class="kpi-sub">${de ? "Aus Bestandscash + Sofort-Umbau · 🔔 Dip-Alarme:" : "From cash + direct rebalance · 🔔 Dip alarms:"} <strong>${fmtEur(dipBuyTotal)}</strong></div>
       </div>
       <div class="kpi-card">
-        <div class="kpi-label"><span>GEPLANTE KÄUFE / LIMITS</span> <span>OFFEN</span></div>
-        <div class="kpi-val text-success">${fmtEur(buyTotal)}</div>
-        <div class="kpi-sub">Aufstockungen (TSMC, AMZN, META, Core)</div>
+        <div class="kpi-label"><span>BEDINGTE LIMIT-SELLS</span> <span>OBERE ZIELE</span></div>
+        <div class="kpi-val" style="color:var(--amber);">${fmtEur(limitSellTotal)}</div>
+        <div class="kpi-sub">${de ? "Löst erst an oberen Widerstandszonen aus (bei Treffer Re-Invest)" : "Triggers only at upper resistance targets"}</div>
       </div>
       <div class="kpi-card">
         <div class="kpi-label"><span>ORDER-FORTSCHRITT</span> <span>STATUS</span></div>
@@ -3853,8 +3901,10 @@ async function bootstrap() {
   document.getElementById("btnScanPortfolio").addEventListener("click", sendTopHoldingsToRadar);
   document.getElementById("btnDepotToRadar").addEventListener("click", sendTopHoldingsToRadar);
   document.getElementById("btnScrollWishlist")?.addEventListener("click", () => {
-    document.getElementById("wishlistSection")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    switchView("wishlist");
   });
+  document.getElementById("btnWishlistToDepot")?.addEventListener("click", () => switchView("depot"));
+  document.getElementById("btnWishlistRefresh")?.addEventListener("click", loadPortfolio);
 
   // Wishlist Controls
   document.querySelectorAll("#wishlistFilterPills .filter-pill").forEach((p) => {
