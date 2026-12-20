@@ -74,9 +74,9 @@ KNOWN_ISIN_MAP: dict[str, str] = {
 }
 
 PALETTE: list[str] = [
-    "#3b82f6", "#10b981", "#8b5cf6", "#f59e0b", "#06b6d4",
-    "#ec4899", "#14b8a6", "#f97316", "#6366f1", "#eab308",
-    "#ef4444", "#84cc16", "#64748b",
+    "#f47b34", "#ffd230", "#ec3898", "#18c9c9", "#10b981",
+    "#2563eb", "#8b5cf6", "#f97316", "#14b8a6", "#e11d48",
+    "#84cc16", "#6366f1", "#78716c",
 ]
 
 _SECTOR_LABELS: dict[str, tuple[str, str]] = {

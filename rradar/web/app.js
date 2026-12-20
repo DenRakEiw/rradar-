@@ -282,6 +282,7 @@ const I18N = {
 };
 
 const state = {
+  theme: localStorage.getItem("rradar_theme") || "microduck",
   view: localStorage.getItem("rradar_view") || "radar",
   lang: localStorage.getItem("rradar_lang") || "de",
   strategy: localStorage.getItem("rradar_strategy") || "swing",
@@ -694,22 +695,29 @@ function renderDepotHistoryChart() {
   `;
 
   if (!depotCurveChartObj) {
+    const isNight = state.theme === "night";
     depotCurveChartObj = LightweightCharts.createChart(container, {
-      layout: { background: { type: "solid", color: "#0b0f17" }, textColor: "#94a3b8" },
-      grid: { vertLines: { color: "#172033" }, horzLines: { color: "#172033" } },
-      rightPriceScale: { borderColor: "#243147" },
-      timeScale: { borderColor: "#243147" },
+      layout: {
+        background: { type: "solid", color: isNight ? "#1c1a17" : "#ffffff" },
+        textColor: isNight ? "#d6cfc2" : "#141414",
+      },
+      grid: {
+        vertLines: { color: isNight ? "#2a2723" : "#ece6d8" },
+        horzLines: { color: isNight ? "#2a2723" : "#ece6d8" },
+      },
+      rightPriceScale: { borderColor: isNight ? "#443e36" : "#141414" },
+      timeScale: { borderColor: isNight ? "#443e36" : "#141414" },
       crosshair: { mode: LightweightCharts.CrosshairMode.Normal },
     });
     depotPfLineSeries = depotCurveChartObj.addAreaSeries({
-      lineColor: "#3b82f6",
-      topColor: "rgba(59, 130, 246, 0.32)",
-      bottomColor: "rgba(59, 130, 246, 0.02)",
+      lineColor: "#f47b34",
+      topColor: "rgba(244, 123, 52, 0.34)",
+      bottomColor: "rgba(244, 123, 52, 0.03)",
       lineWidth: 2,
       title: "Depot",
     });
     depotBenchLineSeries = depotCurveChartObj.addLineSeries({
-      color: "#f59e0b",
+      color: isNight ? "#ffd230" : "#141414",
       lineWidth: 2,
       lineStyle: LightweightCharts.LineStyle.Dashed,
       title: "Benchmark",
@@ -740,13 +748,13 @@ function renderDepotHistoryChart() {
 function heatColor(pct, mode) {
   const scale = mode === "day" ? 3.5 : 35.0;
   const norm = Math.max(-1, Math.min(1, pct / scale));
-  if (Math.abs(norm) < 0.04) return "#273449";
+  if (Math.abs(norm) < 0.04) return "#3f3a33";
   if (norm > 0) {
-    const g = Math.round(75 + norm * 100);
-    return `rgb(14, ${g}, ${Math.round(58 + norm * 45)})`;
+    const g = Math.round(108 + norm * 82);
+    return `rgb(10, ${g}, ${Math.round(72 + norm * 42)})`;
   }
-  const r = Math.round(90 + Math.abs(norm) * 115);
-  return `rgb(${r}, 26, 34)`;
+  const r = Math.round(135 + Math.abs(norm) * 98);
+  return `rgb(${r}, 32, 42)`;
 }
 
 function layoutTreemapRecursive(items, x, y, w, h, out) {
@@ -1123,19 +1131,19 @@ function updateRulerOverlay(ptB) {
 function initCharts() {
   const container = document.getElementById("tvChart");
   mainChart = LightweightCharts.createChart(container, {
-    layout: { background: { type: "solid", color: "#0b0f17" }, textColor: "#94a3b8" },
-    grid: { vertLines: { color: "#172033" }, horzLines: { color: "#172033" } },
+    layout: { background: { type: "solid", color: "#111215" }, textColor: "#d6cfc2" },
+    grid: { vertLines: { color: "#1e1e22" }, horzLines: { color: "#1e1e22" } },
     crosshair: { mode: LightweightCharts.CrosshairMode.Normal },
-    rightPriceScale: { borderColor: "#243147" },
-    timeScale: { borderColor: "#243147", timeVisible: true, rightOffset: 18 },
+    rightPriceScale: { borderColor: "#332f29" },
+    timeScale: { borderColor: "#332f29", timeVisible: true, rightOffset: 18 },
   });
 
   candleSeries = mainChart.addCandlestickSeries({
-    upColor: "#10b981",
-    downColor: "#ef4444",
+    upColor: "#22c55e",
+    downColor: "#f43f5e",
     borderVisible: false,
-    wickUpColor: "#10b981",
-    wickDownColor: "#ef4444",
+    wickUpColor: "#22c55e",
+    wickDownColor: "#f43f5e",
   });
 
   volumeSeries = mainChart.addHistogramSeries({ priceFormat: { type: "volume" }, priceScaleId: "" });
@@ -1842,7 +1850,7 @@ function renderAiResult(ai) {
   const bulls = (ai.bull_points || []).map((b) => `<li>${bi(b)}</li>`).join("");
   const risks = (ai.risk_points || []).map((r) => `<li>${bi(r)}</li>`).join("");
   const zoneEvalHtml = ai.zone_evaluation
-    ? `<div style="margin:6px 0;padding:6px 8px;background:#0f172a;border-radius:5px;font-size:12px;"><strong>${ai.recommended_zone}:</strong> ${bi(ai.zone_evaluation)}</div>`
+    ? `<div class="ai-zone-callout"><strong>${ai.recommended_zone}:</strong> ${bi(ai.zone_evaluation)}</div>`
     : "";
   document.getElementById("aiOutput").innerHTML = `
     <div style="margin-bottom:5px;">
@@ -1922,14 +1930,21 @@ async function runBacktest() {
     renderBacktestStats(bt);
     const container = document.getElementById("btChart");
     if (!btChart) {
+      const isNight = state.theme === "night";
       btChart = LightweightCharts.createChart(container, {
-        layout: { background: { type: "solid", color: "#182132" }, textColor: "#94a3b8" },
-        grid: { vertLines: { color: "#243147" }, horzLines: { color: "#243147" } },
-        rightPriceScale: { borderColor: "#243147" },
-        timeScale: { borderColor: "#243147" },
+        layout: {
+          background: { type: "solid", color: isNight ? "#24211d" : "#ffffff" },
+          textColor: isNight ? "#d6cfc2" : "#141414",
+        },
+        grid: {
+          vertLines: { color: isNight ? "#332e28" : "#ece6d8" },
+          horzLines: { color: isNight ? "#332e28" : "#ece6d8" },
+        },
+        rightPriceScale: { borderColor: isNight ? "#443e36" : "#141414" },
+        timeScale: { borderColor: isNight ? "#443e36" : "#141414" },
       });
-      btStratSeries = btChart.addLineSeries({ color: "#10b981", lineWidth: 2, title: "Strategy" });
-      btBhSeries = btChart.addLineSeries({ color: "#64748b", lineWidth: 1, title: "Buy & Hold" });
+      btStratSeries = btChart.addLineSeries({ color: "#f47b34", lineWidth: 2, title: "Strategy" });
+      btBhSeries = btChart.addLineSeries({ color: isNight ? "#ffd230" : "#141414", lineWidth: 1, title: "Buy & Hold" });
     }
     btChart.applyOptions({ width: container.clientWidth, height: container.clientHeight });
     btStratSeries.setData(bt.equity_curve.map((p) => ({ time: p.time, value: p.strategy })));
@@ -1967,7 +1982,39 @@ function sendTopHoldingsToRadar() {
   runWatchlistScan();
 }
 
+function applyTheme(themeName) {
+  state.theme = themeName === "night" ? "night" : "microduck";
+  localStorage.setItem("rradar_theme", state.theme);
+  document.body.setAttribute("data-theme", state.theme);
+  const isNight = state.theme === "night";
+  const lbl = document.getElementById("themeToggleLbl");
+  if (lbl) lbl.textContent = isNight ? "NIGHT" : "CREAM";
+
+  if (depotCurveChartObj) {
+    depotCurveChartObj.applyOptions({
+      layout: { background: { type: "solid", color: isNight ? "#1c1a17" : "#ffffff" }, textColor: isNight ? "#d6cfc2" : "#141414" },
+      grid: { vertLines: { color: isNight ? "#2a2723" : "#ece6d8" }, horzLines: { color: isNight ? "#2a2723" : "#ece6d8" } },
+      rightPriceScale: { borderColor: isNight ? "#443e36" : "#141414" },
+      timeScale: { borderColor: isNight ? "#443e36" : "#141414" },
+    });
+    if (depotBenchLineSeries) depotBenchLineSeries.applyOptions({ color: isNight ? "#ffd230" : "#141414" });
+  }
+  if (btChart) {
+    btChart.applyOptions({
+      layout: { background: { type: "solid", color: isNight ? "#24211d" : "#ffffff" }, textColor: isNight ? "#d6cfc2" : "#141414" },
+      grid: { vertLines: { color: isNight ? "#332e28" : "#ece6d8" }, horzLines: { color: isNight ? "#332e28" : "#ece6d8" } },
+      rightPriceScale: { borderColor: isNight ? "#443e36" : "#141414" },
+      timeScale: { borderColor: isNight ? "#443e36" : "#141414" },
+    });
+    if (btBhSeries) btBhSeries.applyOptions({ color: isNight ? "#ffd230" : "#141414" });
+  }
+}
+
 async function bootstrap() {
+  applyTheme(state.theme);
+  document.getElementById("btnThemeToggle")?.addEventListener("click", () => {
+    applyTheme(state.theme === "microduck" ? "night" : "microduck");
+  });
   initCharts();
   document.getElementById("inpAccount").value = state.accountSize;
   document.getElementById("inpRiskPct").value = state.riskPct;
