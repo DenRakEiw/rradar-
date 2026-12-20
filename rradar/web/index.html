@@ -3,10 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>RRADAR // MICRODUCK EDITION — Buy-Zone, CRV &amp; Depot Arena</title>
+  <title>rradar — Quantitative Buy-Zone, CRV &amp; Portfolio Terminal</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Anton&family=Barlow+Condensed:wght@600;700;800;900&family=JetBrains+Mono:wght@500;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/static/styles.css" />
   <script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
 </head>
@@ -14,29 +14,23 @@
   <header class="topbar">
     <div class="brand-and-nav">
       <div class="brand">
-        <!-- MICRODUCK BIPED ROBOT HEAD VECTOR BADGE -->
-        <svg class="duck-bot-icon" viewBox="0 0 64 46" width="42" height="30" aria-hidden="true">
-          <path d="M8 32 C8 13, 18 6, 36 6 C51 6, 58 13, 58 29 L58 34 C58 38, 54 40, 48 40 L15 40 C10 40, 8 37, 8 32 Z" fill="#F4EFE6" stroke="#111111" stroke-width="3.2"/>
-          <path d="M9 32 L57 32 L57 36 C57 39, 53 41, 47 41 L16 41 C11 41, 9 38, 9 35 Z" fill="#F47B34" stroke="#111111" stroke-width="2.8"/>
-          <path d="M22 8 C19 15, 19 25, 20 32" fill="none" stroke="#111111" stroke-width="2.2"/>
-          <circle cx="39" cy="21" r="9.5" fill="#F47B34" stroke="#111111" stroke-width="2.8"/>
-          <circle cx="39" cy="21" r="5.8" fill="#18181B" stroke="#111111" stroke-width="2"/>
-          <circle cx="41" cy="19" r="2" fill="#FFD230"/>
-          <circle cx="14" cy="25" r="3" fill="#F47B34" stroke="#111111" stroke-width="2"/>
+        <!-- PRECISION RADAR RETICLE VECTOR MARK -->
+        <svg class="brand-icon" viewBox="0 0 28 28" width="24" height="24" aria-hidden="true">
+          <rect x="1.5" y="1.5" width="25" height="25" rx="6" fill="#1F1F23" stroke="#3F3F46" stroke-width="1.5"/>
+          <circle cx="14" cy="14" r="7.5" fill="none" stroke="#A1A1AA" stroke-width="1.4" stroke-dasharray="3 2"/>
+          <circle cx="14" cy="14" r="3" fill="#F26522"/>
+          <line x1="14" y1="14" x2="21" y2="7.5" stroke="#F26522" stroke-width="2" stroke-linecap="round"/>
         </svg>
-        <div class="brand-lockup">
-          <span class="brand-name">RRADAR</span>
-          <span class="brand-sub">ARENA EDITION</span>
-        </div>
+        <span class="brand-name">rradar</span>
       </div>
 
       <!-- PRIMARY WORKSPACE SWITCHER: CHART RADAR vs. FULL DEPOT DASHBOARD -->
       <div class="view-switch" id="viewSwitch">
         <button class="view-btn active" data-view="radar">
-          📈 <span data-i18n="navRadar">Chart &amp; CRV Radar</span>
+          <span data-i18n="navRadar">Chart &amp; CRV Radar</span>
         </button>
         <button class="view-btn" data-view="depot">
-          💼 <span data-i18n="navDepot">Depotübersicht</span>
+          <span data-i18n="navDepot">Depotübersicht</span>
           <span id="navDepotCount" class="nav-count-badge">0</span>
         </button>
       </div>
@@ -63,8 +57,8 @@
 
       <div class="status-pills" id="statusPills"></div>
 
-      <button id="btnThemeToggle" class="theme-toggle-btn" title="Toggle Microduck Cream Paper / Arcade Night">
-        🦆 <span id="themeToggleLbl">CREAM</span>
+      <button id="btnThemeToggle" class="theme-toggle-btn" title="Toggle Warm Stone Paper / Carbon Dark">
+        ◐ <span id="themeToggleLbl">Stone</span>
       </button>
 
       <div class="lang-switch" id="langSwitch">
@@ -73,21 +67,6 @@
       </div>
     </div>
   </header>
-
-  <!-- SIGNATURE MICRODUCK YELLOW STAR TICKER RIBBON -->
-  <div class="duck-ribbon">
-    <div class="duck-ribbon-inner">
-      <span>2D BUY &amp; SELL ZONE BOXES</span>
-      <span class="duck-star">★</span>
-      <span>CRV POSITION SIZER</span>
-      <span class="duck-star">★</span>
-      <span>AUTO-FIBONACCI &amp; TREND CHANNELS</span>
-      <span class="duck-star">★</span>
-      <span>PORTFOLIO PERFORMANCE &amp; TAX ARENA</span>
-      <span class="duck-star">★</span>
-      <span>OPENROUTER AI &amp; MCP SERVER</span>
-    </div>
-  </div>
 
   <!-- ========================================================================
        VIEW 1: TRADINGVIEW CHART, BUY-ZONE SCANNER & CRV TICKET WORKSPACE
@@ -145,7 +124,7 @@
           <label class="toggle-chip"><input type="checkbox" id="chkTrend" checked /> <span data-i18n="trendToggle">Trend</span></label>
           <label class="toggle-chip"><input type="checkbox" id="chkFib" /> <span>Auto-Fibs</span></label>
           <button id="btnMeasure" class="btn btn-xs btn-ghost measure-btn" title="Click 2 points on chart (or Shift+Click) to measure % & bars">
-            📏 <span data-i18n="measureBtn">Measure %</span>
+            ↔ <span data-i18n="measureBtn">Measure %</span>
           </button>
         </div>
       </div>
@@ -179,10 +158,10 @@
           <div class="pf-toolbar">
             <div class="pf-actions">
               <button id="btnOpenFullDepot" class="btn btn-xs btn-accent">
-                💼 <span data-i18n="openFullDepotBtn">Open Full Depot Dashboard</span>
+                <span data-i18n="openFullDepotBtn">Open Full Depot Dashboard</span> →
               </button>
               <label class="btn btn-xs btn-primary" style="cursor:pointer;">
-                📂 <span data-i18n="importCsvBtn">Import TR / PP CSV</span>
+                <span data-i18n="importCsvBtn">Import TR / PP CSV</span>
                 <input id="csvFileInput" type="file" accept=".csv" class="hidden" />
               </label>
               <button id="btnScanPortfolio" class="btn btn-xs btn-ghost" data-i18n="scanPfBtn">Send Top Holdings to Radar</button>
@@ -453,17 +432,17 @@
       </div>
       <div class="depot-actions-row">
         <label class="btn btn-sm btn-primary" style="cursor:pointer;">
-          📂 <span data-i18n="importCsvBtn">Import TR / PP CSV</span>
+          ↑ <span data-i18n="importCsvBtn">Import TR / PP CSV</span>
           <input id="csvFileInputDepot" type="file" accept=".csv" class="hidden" />
         </label>
         <button id="btnToggleAddModal" class="btn btn-sm btn-ghost">
-          ➕ <span data-i18n="btnAddEditPos">Position / Cash</span>
+          + <span data-i18n="btnAddEditPos">Position / Cash</span>
         </button>
         <a href="/api/portfolio/export.csv" class="btn btn-sm btn-ghost" style="text-decoration:none;">
-          ⬇️ <span data-i18n="btnExportCsv">PP-CSV Export</span>
+          ↓ <span data-i18n="btnExportCsv">PP-CSV Export</span>
         </a>
         <button id="btnDepotToRadar" class="btn btn-sm btn-accent">
-          🎯 <span data-i18n="scanPfBtn">Send Top Holdings to Radar</span>
+          <span data-i18n="scanPfBtn">Send Top Holdings to Radar</span> →
         </button>
         <button id="btnDepotRefresh" class="btn btn-sm btn-ghost">↻ <span data-i18n="btnRefreshQuotes">Refresh</span></button>
       </div>
@@ -585,10 +564,10 @@
     <!-- RESTRUCTURING & GERMAN ABGELTUNGSTEUER SIMULATOR BAR -->
     <section class="depot-sim-bar" id="depotSimBar">
       <div class="sim-presets">
-        <span class="sim-title">🧪 <strong data-i18n="simTitle">Tax &amp; Sell Simulator:</strong></span>
-        <button id="btnSimLosses" class="btn btn-xs btn-ghost" data-i18n="simSelectLosses">🔴 Select Red Stocks</button>
-        <button id="btnSimMinis" class="btn btn-xs btn-ghost" data-i18n="simSelectMinis">🧹 Select Minis (&lt; 1,500 €)</button>
-        <button id="btnSimClear" class="btn btn-xs btn-ghost" data-i18n="simClear">✖ Reset</button>
+        <span class="sim-title"><strong data-i18n="simTitle">Tax &amp; Sell Simulator:</strong></span>
+        <button id="btnSimLosses" class="btn btn-xs btn-ghost" data-i18n="simSelectLosses">Select Red Stocks</button>
+        <button id="btnSimMinis" class="btn btn-xs btn-ghost" data-i18n="simSelectMinis">Select Minis (&lt; 1,500 €)</button>
+        <button id="btnSimClear" class="btn btn-xs btn-ghost" data-i18n="simClear">× Reset</button>
       </div>
       <div id="simReadout" class="sim-readout"></div>
     </section>

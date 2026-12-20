@@ -29,16 +29,16 @@ const I18N = {
     hmToday: "Day %",
     hmTotal: "Total %",
     simTitle: "Tax & Sell Simulator:",
-    simSelectLosses: "🔴 Select Red Stocks",
-    simSelectMinis: "🧹 Select Minis (< 1,500 €)",
-    simClear: "✖ Reset",
+    simSelectLosses: "Select Red Stocks",
+    simSelectMinis: "Select Minis (< 1,500 €)",
+    simClear: "× Reset",
     simEmptyHint: "Tick checkboxes in the table below to simulate freed cash & German Abgeltungsteuer (26.375%).",
     fltAll: "All",
     fltStocks: "Stocks",
     fltEtfGold: "ETFs & Gold",
-    fltWinners: "🟢 Winners",
-    fltLosses: "🔴 Loss-Harvest",
-    fltMinis: "🧹 Minis (< 1,500 €)",
+    fltWinners: "Winners (+)",
+    fltLosses: "Loss-Harvest (-)",
+    fltMinis: "Minis (< 1,500 €)",
     pfColDay: "Day Change",
     pfColDiv: "Dividends",
     pfColActions: "Signal & Actions",
@@ -168,16 +168,16 @@ const I18N = {
     hmToday: "Tag %",
     hmTotal: "Gesamt %",
     simTitle: "Umbau- & Steuer-Simulator:",
-    simSelectLosses: "🔴 Rote Aktien wählen",
-    simSelectMinis: "🧹 Minis (< 1.500 €) wählen",
-    simClear: "✖ Auswahl leeren",
+    simSelectLosses: "Verlust-Aktien wählen",
+    simSelectMinis: "Minis (< 1.500 €) wählen",
+    simClear: "× Zurücksetzen",
     simEmptyHint: "Hake unten Positionen an, um freiwerdendes Cash & Abgeltungsteuer (26,375 %) für deinen Umbau zu simulieren.",
     fltAll: "Alle",
     fltStocks: "Aktien",
     fltEtfGold: "ETFs & Gold",
-    fltWinners: "🟢 Gewinner",
-    fltLosses: "🔴 Verlust-Ernte",
-    fltMinis: "🧹 Minis (< 1.500 €)",
+    fltWinners: "Gewinner (+)",
+    fltLosses: "Verlust-Ernte (-)",
+    fltMinis: "Minis (< 1.500 €)",
     pfColDay: "Veränd. Tag",
     pfColDiv: "Dividenden",
     pfColActions: "Signal & Aktion",
@@ -538,13 +538,13 @@ function renderDepotKpis() {
 
   grid.innerHTML = `
     <div class="kpi-card">
-      <div class="kpi-label"><span>${t("kpiWealth")}</span> <span>💼</span></div>
+      <div class="kpi-label"><span>${t("kpiWealth")}</span> <span>EUR</span></div>
       <div class="kpi-val">${fmtEur(pf.total_wealth_eur)}</div>
       <div class="kpi-sub">Depot: ${fmtEur(pf.total_market_value_eur)} · Cash: ${fmtEur(pf.cash_eur)}</div>
     </div>
 
     <div class="kpi-card">
-      <div class="kpi-label"><span>${t("kpiInvested")}</span> <span>📊</span></div>
+      <div class="kpi-label"><span>${t("kpiInvested")}</span> <span>FIFO</span></div>
       <div class="kpi-val">${fmtEur(pf.total_invested_eur)}</div>
       <div class="kpi-sub">${pf.count} Pos. · Cash-Quote: ${cashPct}%</div>
     </div>
@@ -562,13 +562,13 @@ function renderDepotKpis() {
     </div>
 
     <div class="kpi-card">
-      <div class="kpi-label"><span>${t("kpiTaxPot")}</span> <span>🧾</span></div>
+      <div class="kpi-label"><span>${t("kpiTaxPot")}</span> <span>26.38%</span></div>
       <div class="kpi-val text-danger">${fmtEur(pf.loss_harvest_pot_eur)}</div>
-      <div class="kpi-sub">Steuer-Schild (26,375%): <strong class="text-success">~${fmtEur(pf.tax_shield_est_eur)}</strong></div>
+      <div class="kpi-sub">Steuer-Schild: <strong class="text-success">~${fmtEur(pf.tax_shield_est_eur)}</strong></div>
     </div>
 
     <div class="kpi-card">
-      <div class="kpi-label"><span>${t("kpiStructure")}</span> <span>⚖️</span></div>
+      <div class="kpi-label"><span>${t("kpiStructure")}</span> <span>RISK</span></div>
       <div class="kpi-val">Top 3: ${pf.top3_concentration_pct.toFixed(1)}%</div>
       <div class="kpi-sub">Mini-Splitter (&lt; 1%): <strong>${pf.mini_positions_count} Pos.</strong></div>
     </div>
@@ -953,9 +953,9 @@ function renderDepotFullTable() {
           <td>
             <div class="row-actions">
               <span class="pf-tag tag-${h.signal_badge}">${badgeLabel(h.signal_badge)}</span>
-              <button class="btn btn-xs btn-primary btn-open-chart" data-sym="${h.ticker}" title="Open in TradingView Chart Radar">📈 Chart</button>
-              <button class="btn btn-xs btn-ghost btn-edit-row" data-isin="${h.isin}" title="Edit position or remap Yahoo ticker">✏️</button>
-              <button class="btn btn-xs btn-ghost btn-del-row" data-isin="${h.isin}" title="Remove position">🗑️</button>
+              <button class="btn btn-xs btn-primary btn-open-chart" data-sym="${h.ticker}" title="Open in TradingView Chart Radar">Chart ↗</button>
+              <button class="btn btn-xs btn-ghost btn-edit-row" data-isin="${h.isin}" title="Edit position or remap Yahoo ticker">Edit</button>
+              <button class="btn btn-xs btn-ghost btn-del-row" data-isin="${h.isin}" title="Remove position">×</button>
             </div>
           </td>
         </tr>
@@ -1988,25 +1988,25 @@ function applyTheme(themeName) {
   document.body.setAttribute("data-theme", state.theme);
   const isNight = state.theme === "night";
   const lbl = document.getElementById("themeToggleLbl");
-  if (lbl) lbl.textContent = isNight ? "NIGHT" : "CREAM";
+  if (lbl) lbl.textContent = isNight ? "Carbon" : "Stone";
 
   if (depotCurveChartObj) {
     depotCurveChartObj.applyOptions({
-      layout: { background: { type: "solid", color: isNight ? "#1c1a17" : "#ffffff" }, textColor: isNight ? "#d6cfc2" : "#141414" },
-      grid: { vertLines: { color: isNight ? "#2a2723" : "#ece6d8" }, horzLines: { color: isNight ? "#2a2723" : "#ece6d8" } },
-      rightPriceScale: { borderColor: isNight ? "#443e36" : "#141414" },
-      timeScale: { borderColor: isNight ? "#443e36" : "#141414" },
+      layout: { background: { type: "solid", color: isNight ? "#1e1e22" : "#ffffff" }, textColor: isNight ? "#a1a1aa" : "#262522" },
+      grid: { vertLines: { color: isNight ? "#27272c" : "#efece4" }, horzLines: { color: isNight ? "#27272c" : "#efece4" } },
+      rightPriceScale: { borderColor: isNight ? "#2e2e34" : "#d5d0c5" },
+      timeScale: { borderColor: isNight ? "#2e2e34" : "#d5d0c5" },
     });
-    if (depotBenchLineSeries) depotBenchLineSeries.applyOptions({ color: isNight ? "#ffd230" : "#141414" });
+    if (depotBenchLineSeries) depotBenchLineSeries.applyOptions({ color: isNight ? "#a1a1aa" : "#57534e" });
   }
   if (btChart) {
     btChart.applyOptions({
-      layout: { background: { type: "solid", color: isNight ? "#24211d" : "#ffffff" }, textColor: isNight ? "#d6cfc2" : "#141414" },
-      grid: { vertLines: { color: isNight ? "#332e28" : "#ece6d8" }, horzLines: { color: isNight ? "#332e28" : "#ece6d8" } },
-      rightPriceScale: { borderColor: isNight ? "#443e36" : "#141414" },
-      timeScale: { borderColor: isNight ? "#443e36" : "#141414" },
+      layout: { background: { type: "solid", color: isNight ? "#1e1e22" : "#ffffff" }, textColor: isNight ? "#a1a1aa" : "#262522" },
+      grid: { vertLines: { color: isNight ? "#27272c" : "#efece4" }, horzLines: { color: isNight ? "#27272c" : "#efece4" } },
+      rightPriceScale: { borderColor: isNight ? "#2e2e34" : "#d5d0c5" },
+      timeScale: { borderColor: isNight ? "#2e2e34" : "#d5d0c5" },
     });
-    if (btBhSeries) btBhSeries.applyOptions({ color: isNight ? "#ffd230" : "#141414" });
+    if (btBhSeries) btBhSeries.applyOptions({ color: isNight ? "#a1a1aa" : "#57534e" });
   }
 }
 
