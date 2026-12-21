@@ -271,3 +271,23 @@ def test_mark_target_order_placed_syncs_steps_and_schedule(tmp_path: Path) -> No
     )
     assert ov["holdings"][0]["plan_steps"][0]["order_placed"] is True
     assert ov["schedule"][0]["status"] == "ORDER_ACTIVE"
+
+
+def test_isolated_demo_seed_never_overwrites_non_empty_db_without_force(tmp_path: Path, monkeypatch) -> None:
+    from rradar.demo_seed import seed_demo_portfolio
+    from rradar.portfolio import get_active_db_path
+
+    demo_db = tmp_path / "demo_isolated.db"
+    monkeypatch.setenv("RRADAR_DB_PATH", str(demo_db))
+    assert get_active_db_path() == demo_db
+
+    res = seed_demo_portfolio(force=False)
+    assert res["seeded"] is True
+    assert res["holdings_count"] == 10
+    assert res["wishlist_count"] == 5
+    assert res["schedule_count"] == 7
+
+    # Second call with force=False must refuse to overwrite existing holdings
+    res_second = seed_demo_portfolio(force=False)
+    assert res_second["seeded"] is False
+    assert res_second["reason"] == "non_empty"

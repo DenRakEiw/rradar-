@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import csv
 import io
+import os
 import sqlite3
 from collections import defaultdict
 from dataclasses import dataclass
@@ -215,8 +216,17 @@ def classify_holding(
     return "STOCK", BilingualText(en=s_en, de=s_de), BilingualText(en=r_en, de=r_de)
 
 
+def get_active_db_path(db_path: Path | None = None) -> Path:
+    if db_path is not None:
+        return db_path
+    env_db = os.getenv("RRADAR_DB_PATH", "").strip()
+    if env_db:
+        return Path(env_db)
+    return DB_PATH
+
+
 def _get_conn(db_path: Path | None = None) -> sqlite3.Connection:
-    target = db_path or DB_PATH
+    target = get_active_db_path(db_path)
     target.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(str(target))
     conn.row_factory = sqlite3.Row

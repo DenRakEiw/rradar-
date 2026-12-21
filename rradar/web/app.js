@@ -15,7 +15,7 @@ const I18N = {
     lblCashReserve: "Broker Cash Reserve (€)",
     btnSaveCash: "Save Cash",
     kpiWealth: "Total Wealth",
-    kpiInvested: "FIFO Invested",
+    kpiInvested: "Invested Capital",
     kpiTotalPnl: "Total Change",
     kpiDayPnl: "Day Change (Today)",
     kpiTaxPot: "Stock Loss Pot (DE)",
@@ -120,7 +120,7 @@ const I18N = {
     lblMaxLoss: "Max Loss at Stop",
     lblTargetGain: "Reward at Target 2",
     btnPaperOrder: "Send Zone Bracket Order to Alpaca Paper",
-    disclaimer: "Open-source quantitative research tool — not financial advice. Local SQLite portfolio is gitignored.",
+    disclaimer: "Open-source tool (AS IS) — no financial/tax advice, zero liability for calculation errors or losses. Unaffiliated with mentioned brokers.",
     lineTarget2: "TARGET 2",
     lineTarget1: "TARGET 1",
     lineZoneEntry: "BUY ZONE ENTRY",
@@ -153,6 +153,9 @@ const I18N = {
     wishFltAdd: "➕ Core Top-Ups",
     wishFltSpec: "🎲 10% Spec Slots",
     wishFltActive: "🟢 In / Near Zone",
+    wishOptNew: "🚀 New Entry (90% Core)",
+    wishOptAdd: "➕ Top-Up (Existing)",
+    wishOptSpec: "🎲 10% Spec Slot (SL/TP)",
     wishToRadarBtn: "Scan Wishlist in Radar",
     wishAddBtn: "+ Add with Auto-Zones",
     wishColAsset: "Candidate & Sleeve",
@@ -201,7 +204,7 @@ const I18N = {
     lblCashReserve: "Cash-Bestand / Verrechnungskonto (€)",
     btnSaveCash: "Cash speichern",
     kpiWealth: "Gesamtvermögen",
-    kpiInvested: "Einstandswert (FIFO)",
+    kpiInvested: "Einstandswert",
     kpiTotalPnl: "Veränderung Gesamt",
     kpiDayPnl: "Veränderung Tag (Heute)",
     kpiTaxPot: "Verlusttopf-Potenzial",
@@ -306,7 +309,7 @@ const I18N = {
     lblMaxLoss: "Max. Verlust am Stop",
     lblTargetGain: "Gewinn bei Ziel 2",
     btnPaperOrder: "Zonen-Bracket-Order an Alpaca Paper senden",
-    disclaimer: "Open-Source-Analysewerkzeug — keine Anlageberatung. Lokale SQLite-Datenbank ist per .gitignore geschützt.",
+    disclaimer: "Open-Source-Tool (ohne Gewähr) — keine Anlage-/Steuerberatung, keine Haftung für Kurs-/Rechenfehler oder Verluste. Unabhängig von genannten Brokern.",
     lineTarget2: "ZIEL 2",
     lineTarget1: "ZIEL 1",
     lineZoneEntry: "KAUFZONE LIMIT",
@@ -339,6 +342,9 @@ const I18N = {
     wishFltAdd: "➕ Nachkauf (Bestand)",
     wishFltSpec: "🎲 10% Zocker-Slot",
     wishFltActive: "🟢 In / Nahe Kaufzone",
+    wishOptNew: "🚀 Neu-Einstieg (90% Core)",
+    wishOptAdd: "➕ Nachkauf (Bestand)",
+    wishOptSpec: "🎲 10% Zocker-Slot (SL/TP)",
     wishToRadarBtn: "Wishlist im Chart-Radar scannen",
     wishAddBtn: "+ Mit Auto-Kaufzonen anlegen",
     wishColAsset: "Kandidat & Topf",
@@ -1451,7 +1457,32 @@ function renderDepotFullTable() {
 
   const rows = getFilteredSortedHoldings();
   if (!rows.length) {
-    tbody.innerHTML = `<tr><td colspan="10" class="empty-state">No matching positions.</td></tr>`;
+    const isEmptyDb = !pf.holdings || pf.holdings.length === 0;
+    if (isEmptyDb) {
+      tbody.innerHTML = `
+        <tr>
+          <td colspan="10" class="empty-state" style="padding:28px 16px;">
+            <div style="margin-bottom:10px;">
+              ${de
+                ? "Noch kein lokales Depot importiert — lade oben deine <strong>Trade Republic / Portfolio Performance CSV</strong> hoch oder teste alle Features mit dem fiktiven Muster-Depot:"
+                : "No local portfolio imported yet — upload your <strong>Trade Republic / Portfolio Performance CSV</strong> above or explore all features with the fictional sample portfolio:"}
+            </div>
+            <button type="button" class="btn btn-sm btn-accent" id="btnLoadDemoPortfolio">
+              ✨ ${de ? "Fiktives Demo-Depot laden (50.000 € Sample)" : "Load Fictional Demo Portfolio (50,000 € Sample)"}
+            </button>
+          </td>
+        </tr>`;
+      document.getElementById("btnLoadDemoPortfolio")?.addEventListener("click", async (ev) => {
+        ev.currentTarget.disabled = true;
+        const r = await fetch("/api/portfolio/demo", { method: "POST" });
+        if (r.ok) {
+          await loadPortfolio();
+          await loadPortfolioHistory();
+        }
+      });
+    } else {
+      tbody.innerHTML = `<tr><td colspan="10" class="empty-state">${de ? "Keine passenden Positionen im aktuellen Filter." : "No matching positions."}</td></tr>`;
+    }
     return;
   }
 

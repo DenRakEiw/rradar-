@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
@@ -434,6 +435,7 @@ def api_status() -> dict[str, Any]:
         "alpaca_paper_enabled": is_alpaca_configured(),
         "mcp_enabled": True,
         "mcp_tools_count": len(MCP_TOOLS),
+        "demo_mode": os.getenv("RRADAR_DEMO_MODE") == "1",
     }
 
 
@@ -632,6 +634,19 @@ def api_paper_order(req: PaperOrderRequest) -> dict[str, Any]:
 @app.get("/api/portfolio")
 def api_get_portfolio() -> dict[str, Any]:
     return build_portfolio_overview()
+
+
+@app.post("/api/portfolio/demo")
+def api_load_demo_portfolio(force: bool = Query(False)) -> dict[str, Any]:
+    from rradar.demo_seed import seed_demo_portfolio
+
+    res = seed_demo_portfolio(force=force)
+    if not res.get("seeded"):
+        raise HTTPException(
+            status_code=409,
+            detail="Portfolio database already contains holdings. Launch with `python run.py --demo` to inspect the isolated showcase DB without touching your personal portfolio.",
+        )
+    return {"ok": True, **res}
 
 
 @app.get("/api/portfolio/history")
