@@ -50,8 +50,8 @@ Your AI agent will bootstrap the Python environment, connect the **8 built-in MC
 ## 🚀 Quickstart
 
 ```bash
-git clone https://github.com/DenRakEiw/rradar-.git
-cd rradar-
+git clone https://github.com/DenRakEiw/rradar.git
+cd rradar
 
 python -m venv .venv
 # Windows (PowerShell):

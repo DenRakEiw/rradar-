@@ -365,7 +365,7 @@ def run_radar_agent_llm_commentary(
         headers={
             "Authorization": f"Bearer {api_key}",
             "Content-Type": "application/json",
-            "HTTP-Referer": "https://github.com/DenRakEiw/rradar-",
+            "HTTP-Referer": "https://github.com/DenRakEiw/rradar",
             "X-Title": "rradar Quantitative Agent",
         },
         json={

@@ -84,7 +84,7 @@ def fetch_google_news_rss(
             params=params,
             timeout=4.5,
             follow_redirects=True,
-            headers={"User-Agent": "Mozilla/5.0 (compatible; rradar/1.1; +https://github.com/DenRakEiw/rradar-)"},
+            headers={"User-Agent": "Mozilla/5.0 (compatible; rradar/1.1; +https://github.com/DenRakEiw/rradar)"},
         )
         if resp.status_code == 200 and resp.text:
             root = ET.fromstring(resp.text)

@@ -178,7 +178,7 @@ def run_ai_catalyst_check(
             "https://openrouter.ai/api/v1/chat/completions",
             headers={
                 "Authorization": f"Bearer {or_key}",
-                "HTTP-Referer": "https://github.com/DenRakEiw/rradar-",
+                "HTTP-Referer": "https://github.com/DenRakEiw/rradar",
                 "X-Title": "rradar",
                 "Content-Type": "application/json",
             },
